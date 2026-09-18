@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:arxiv="http://arxiv.org/schemas/atom">
+  <title>arXiv query results</title>
+  <id>http://export.arxiv.org/api/query?search_query=cat:cs.AI&amp;start=0&amp;max_results=2</id>
+  <updated>2024-01-15T12:00:00Z</updated>
+  <entry>
+    <id>http://arxiv.org/abs/2401.12345v1</id>
+    <updated>2024-01-15T12:30:00Z</updated>
+    <published>2024-01-15T12:30:00Z</published>
+    <title>Attention Is All You Need: A Revisit</title>
+    <summary>We revisit the Transformer architecture and propose improvements to the attention mechanism.</summary>
+    <author>
+      <name>Alice Smith</name>
+    </author>
+    <author>
+      <name>Bob Jones</name>
+    </author>
+    <arxiv:doi>10.1234/example.2024.12345</arxiv:doi>
+    <category term="cs.AI" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.LG" scheme="http://arxiv.org/schemas/atom"/>
+    <link title="pdf" href="https://arxiv.org/pdf/2401.12345v1.pdf" type="application/pdf"/>
+    <link href="http://arxiv.org/abs/2401.12345v1" rel="alternate" type="text/html"/>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2401.12346v1</id>
+    <updated>2024-01-14T10:15:00Z</updated>
+    <published>2024-01-14T10:15:00Z</published>
+    <title>Efficient Training of Large Language Models</title>
+    <summary>We present a novel approach to training large language models with reduced compute requirements.</summary>
+    <author>
+      <name>Carol White</name>
+    </author>
+    <arxiv:doi>10.1234/example.2024.12346</arxiv:doi>
+    <category term="cs.LG" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+    <link title="pdf" href="https://arxiv.org/pdf/2401.12346v1.pdf" type="application/pdf"/>
+    <link href="http://arxiv.org/abs/2401.12346v1" rel="alternate" type="text/html"/>
+  </entry>
+</feed>

@@ -1,0 +1,11 @@
+[tool.uv.workspace]
+members = [
+    "packages/shared-python",
+    "services/ingestion",
+    "services/api",
+    "services/processing",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

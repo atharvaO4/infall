@@ -1,0 +1,23 @@
+[project]
+name = "shared-python"
+version = "0.1.0"
+description = "Shared Python package for ResearchFeed - event schemas, common utilities"
+requires-python = ">=3.12"
+dependencies = [
+    "pydantic>=2.8",
+    "pydantic-settings>=2.3",
+    "boto3>=1.35",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/shared_python"]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3",
+    "pytest-cov>=6.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

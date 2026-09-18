@@ -1,0 +1,30 @@
+[project]
+name = "researchfeed-processing"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "atharvaO4", email = "atharvajagdale104@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "shared-python",
+]
+
+[project.scripts]
+researchfeed-processing = "researchfeed_processing:main"
+
+[build-system]
+requires = ["uv_build>=0.11.31,<0.12.0"]
+build-backend = "uv_build"
+
+[tool.uv.sources]
+shared-python = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "mypy>=2.3.1",
+    "pytest>=9.1.1",
+    "pytest-asyncio>=1.4.0",
+    "ruff>=0.16.8",
+]

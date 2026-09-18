@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+env:
+  AWS_ENDPOINT_URL: http://localhost:4566
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: uv
+
+      - name: Install uv
+        run: |
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          echo "$HOME/.local/bin" >> $GITHUB_PATH
+
+      - name: Sync dependencies (all services)
+        run: |
+          uv sync --all-packages
+
+      - name: Run lint (ruff + mypy)
+        run: make lint
+
+      - name: Run unit tests
+        run: make test-unit
+
+  integration-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: lint-and-test
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: uv
+
+      - name: Install uv
+        run: |
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          echo "$HOME/.local/bin" >> $GITHUB_PATH
+
+      - name: Sync dependencies (all services)
+        run: |
+          uv sync --all-packages
+
+      - name: Start Docker Compose services
+        run: |
+          docker compose up -d
+          echo "Waiting for services to be healthy..."
+          for i in {1..30}; do
+            if docker compose ps | grep -E "(postgres|redis|localstack)" | grep -q "healthy"; then
+              echo "All services healthy!"
+              break
+            fi
+            sleep 2
+            if [ $i -eq 30 ]; then
+              echo "Services did not become healthy in time"
+              docker compose ps
+              docker compose logs
+              exit 1
+            fi
+          done
+
+      - name: Run integration tests
+        run: make test-integration
+        env:
+          AWS_ENDPOINT_URL: http://localhost:4566
+
+      - name: Tear down Docker Compose (always runs)
+        if: always()
+        run: docker compose down -v
