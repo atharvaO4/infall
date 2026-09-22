@@ -81,6 +81,9 @@ jobs:
             fi
           done
 
+      - name: Run database migrations
+        run: make migrate
+
       - name: Run integration tests
         run: make test-integration
         env:
