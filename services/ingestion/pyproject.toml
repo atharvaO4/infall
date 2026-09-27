@@ -1,7 +1,7 @@
 [project]
-name = "researchfeed-ingestion"
+name = "infall-ingestion"
 version = "0.1.0"
-description = "Add your description here"
+description = "InFall arXiv ingestion service"
 readme = "README.md"
 authors = [
     { name = "atharvaO4", email = "atharvajagdale104@gmail.com" }
@@ -16,7 +16,7 @@ dependencies = [
 ]
 
 [project.scripts]
-researchfeed-ingestion = "researchfeed_ingestion:main"
+infall-ingestion = "infall_ingestion:main"
 
 [build-system]
 requires = ["uv_build>=0.11.31,<0.12.0"]

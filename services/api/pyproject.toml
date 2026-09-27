@@ -1,7 +1,7 @@
 [project]
-name = "researchfeed-api"
+name = "infall-api"
 version = "0.1.0"
-description = "ResearchFeed API Gateway / BFF"
+description = "InFall API Gateway / BFF"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -22,7 +22,7 @@ build-backend = "hatchling.build"
 shared-python = { workspace = true }
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/researchfeed_api"]
+packages = ["src/infall_api"]
 
 [tool.ruff]
 line-length = 100

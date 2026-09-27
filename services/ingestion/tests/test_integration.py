@@ -2,7 +2,7 @@
 
 import pytest
 from shared_python.events.paper import PaperDiscoveredEvent
-from researchfeed_ingestion.main import (
+from infall_ingestion.main import (
     fetch_arxiv_papers,
     publish_paper_events,
     parse_arxiv_atom_response,
@@ -48,7 +48,7 @@ async def test_papers_table_exists(db_session):
 @pytest.mark.asyncio
 async def test_insert_and_deduplicate_paper(db_session):
     """Test inserting a paper and deduplication."""
-    from researchfeed_ingestion.main import publish_paper_events
+    from infall_ingestion.main import publish_paper_events
     from shared_python.events.paper import PaperDiscoveredEvent
     from sqlalchemy import text
     
@@ -89,7 +89,7 @@ async def test_insert_and_deduplicate_paper(db_session):
 async def test_parse_arxiv_response_structure(db_session):
     """Test parsing real arXiv API response structure."""
     import httpx
-    from researchfeed_ingestion.main import parse_arxiv_atom_response
+    from infall_ingestion.main import parse_arxiv_atom_response
     
     async with httpx.AsyncClient(timeout=30.0) as client:
         response = await client.get(
@@ -121,8 +121,8 @@ async def test_parse_arxiv_response_structure(db_session):
 @pytest.mark.asyncio
 async def test_full_ingestion_flow(db_session):
     """Test the full ingestion flow with a new category."""
-    from researchfeed_ingestion.main import fetch_arxiv_papers
-    from researchfeed_ingestion.database import get_existing_arxiv_ids, insert_papers
+    from infall_ingestion.main import fetch_arxiv_papers
+    from infall_ingestion.database import get_existing_arxiv_ids, insert_papers
     from shared_python.event_bus import setup_event_bus, publish_paper_discovered
     from sqlalchemy import text
     

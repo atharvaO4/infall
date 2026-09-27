@@ -1,7 +1,7 @@
 [project]
 name = "shared-python"
 version = "0.1.0"
-description = "Shared Python package for ResearchFeed - event schemas, common utilities"
+description = "Shared Python package for InFall - event schemas, common utilities"
 requires-python = ">=3.12"
 dependencies = [
     "pydantic>=2.8",

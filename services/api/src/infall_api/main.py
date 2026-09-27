@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 
-app = FastAPI(title="ResearchFeed API")
+app = FastAPI(title="InFall API")
 
 
 @app.get("/health")

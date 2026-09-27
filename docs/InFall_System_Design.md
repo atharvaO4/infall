@@ -1,4 +1,4 @@
-ResearchFeed
+InFall
 
 A Social Feed for Research Papers
 
@@ -6,7 +6,7 @@ A Social Feed for Research Papers
 
 1\. Product Overview
 
-ResearchFeed is a feed-based platform that ingests newly published
+InFall is a feed-based platform that ingests newly published
 research papers, summarizes them in plain language, tags them with
 likely industry/domain impact, and lets a community of researchers,
 engineers, and scholars discuss, vote, and follow the work --- combining

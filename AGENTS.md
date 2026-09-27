@@ -1,13 +1,13 @@
-# AGENTS.md — ResearchFeed Agent Instructions
+# AGENTS.md — InFall Agent Instructions
 
 ## Project Summary
 
-ResearchFeed is a social feed platform for research papers: ingestion → LLM summarization → industry-impact tagging → Reddit-style voting/comments → Instagram-style follow graph and profiles. The **source of truth** for architecture, MVP scope, and tech stack is [docs/ResearchFeed_System_Design.md](docs/ResearchFeed_System_Design.md) (the Markdown version; the `.docx` is for humans only). Current phase: **Phase 1 / MVP, scaffolding stage**.
+InFall is a social feed platform for research papers: ingestion → LLM summarization → industry-impact tagging → Reddit-style voting/comments → Instagram-style follow graph and profiles. The **source of truth** for architecture, MVP scope, and tech stack is [docs/InFall_System_Design.md](docs/InFall_System_Design.md) (the Markdown version; the `.docx` is for humans only). Current phase: **Phase 1 / MVP, scaffolding stage**.
 
 ## Repository Structure
 
 ```
-researchfeed/
+infall/
 ├── README.md                    # Project overview, links to design doc
 ├── AGENTS.md                    # This file — read first in every session
 ├── pyproject.toml               # Root uv workspace config

@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, Asyn
 from sqlalchemy import text
 
 # Test database URL
-TEST_DATABASE_URL = "postgresql+asyncpg://researchfeed:researchfeed@localhost:5432/researchfeed"
+TEST_DATABASE_URL = "postgresql+asyncpg://infall:infall@localhost:5432/infall"
 
 
 @pytest_asyncio.fixture(scope="function")
@@ -37,9 +37,9 @@ def check_services():
         conn = asyncpg.connect(
             host="localhost",
             port=5432,
-            user="researchfeed",
-            password="researchfeed",
-            database="researchfeed",
+            user="infall",
+            password="infall",
+            database="infall",
         )
         conn.close()
     except Exception as e:

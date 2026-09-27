@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.orm import declarative_base
 
 # Database configuration matching docker-compose.yml
-DATABASE_URL = "postgresql+asyncpg://researchfeed:researchfeed@localhost:5432/researchfeed"
+DATABASE_URL = "postgresql+asyncpg://infall:infall@localhost:5432/infall"
 
 engine = create_async_engine(DATABASE_URL, pool_pre_ping=False)
 async_session_maker = async_sessionmaker(engine, expire_on_commit=False)

@@ -1,7 +1,7 @@
 [project]
-name = "researchfeed-processing"
+name = "infall-processing"
 version = "0.1.0"
-description = "Add your description here"
+description = "InFall paper processing service"
 readme = "README.md"
 authors = [
     { name = "atharvaO4", email = "atharvajagdale104@gmail.com" }
@@ -12,7 +12,7 @@ dependencies = [
 ]
 
 [project.scripts]
-researchfeed-processing = "researchfeed_processing:main"
+infall-processing = "infall_processing:main"
 
 [build-system]
 requires = ["uv_build>=0.11.31,<0.12.0"]

@@ -1,6 +1,6 @@
 import pytest
 from httpx import AsyncClient, ASGITransport
-from researchfeed_api.main import app
+from infall_api.main import app
 
 
 @pytest.mark.asyncio

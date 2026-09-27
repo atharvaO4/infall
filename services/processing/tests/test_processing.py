@@ -2,7 +2,7 @@
 
 import pytest
 from shared_python.events.paper import PaperDiscoveredEvent
-from researchfeed_processing.main import ProcessingService
+from infall_processing.main import ProcessingService
 
 
 def test_processing_service_import():

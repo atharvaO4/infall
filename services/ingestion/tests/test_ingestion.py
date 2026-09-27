@@ -3,7 +3,7 @@
 import pytest
 from pathlib import Path
 from shared_python.events.paper import PaperDiscoveredEvent
-from researchfeed_ingestion.main import parse_arxiv_atom_response, build_arxiv_query
+from infall_ingestion.main import parse_arxiv_atom_response, build_arxiv_query
 
 
 FIXTURE_PATH = Path(__file__).parent / "fixtures" / "arxiv_response.xml"
@@ -82,8 +82,8 @@ def test_from_arxiv_entry_with_fixture():
 @pytest.mark.asyncio
 async def test_publish_paper_events_with_mock(monkeypatch):
     """Test publish_paper_events with mocked database and event bus."""
-    from researchfeed_ingestion.main import publish_paper_events
-    from researchfeed_ingestion.database import async_session_maker
+    from infall_ingestion.main import publish_paper_events
+    from infall_ingestion.database import async_session_maker
     from unittest.mock import AsyncMock, MagicMock
     
     event = PaperDiscoveredEvent(
@@ -107,12 +107,12 @@ async def test_publish_paper_events_with_mock(monkeypatch):
     mock_session_maker.__aexit__ = AsyncMock(return_value=None)
     
     # Mock the event bus functions
-    monkeypatch.setattr("researchfeed_ingestion.main.setup_event_bus", lambda: None)
-    monkeypatch.setattr("researchfeed_ingestion.main.publish_paper_discovered", lambda event: None)
+    monkeypatch.setattr("infall_ingestion.main.setup_event_bus", lambda: None)
+    monkeypatch.setattr("infall_ingestion.main.publish_paper_discovered", lambda event: None)
     
-    monkeypatch.setattr("researchfeed_ingestion.main.async_session_maker", lambda: mock_session_maker)
-    monkeypatch.setattr("researchfeed_ingestion.main.get_existing_arxiv_ids", AsyncMock(return_value=set()))
-    monkeypatch.setattr("researchfeed_ingestion.main.insert_papers", AsyncMock(return_value=1))
+    monkeypatch.setattr("infall_ingestion.main.async_session_maker", lambda: mock_session_maker)
+    monkeypatch.setattr("infall_ingestion.main.get_existing_arxiv_ids", AsyncMock(return_value=set()))
+    monkeypatch.setattr("infall_ingestion.main.insert_papers", AsyncMock(return_value=1))
     
     await publish_paper_events([event])
 
@@ -120,7 +120,7 @@ async def test_publish_paper_events_with_mock(monkeypatch):
 @pytest.mark.asyncio
 async def test_fetch_arxiv_papers_requires_network():
     """Test that fetch_arxiv_papers requires network (placeholder for integration test)."""
-    from researchfeed_ingestion.main import fetch_arxiv_papers
+    from infall_ingestion.main import fetch_arxiv_papers
     
     # This test just verifies the function exists and is callable
     # Actual network test would be an integration test

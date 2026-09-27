@@ -3,24 +3,24 @@ version: "3.9"
 services:
   postgres:
     image: pgvector/pgvector:pg16
-    container_name: researchfeed-postgres
+    container_name: infall-postgres
     environment:
-      POSTGRES_DB: researchfeed
-      POSTGRES_USER: researchfeed
-      POSTGRES_PASSWORD: researchfeed
+      POSTGRES_DB: infall
+      POSTGRES_USER: infall
+      POSTGRES_PASSWORD: infall
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U researchfeed -d researchfeed"]
+      test: ["CMD-SHELL", "pg_isready -U infall -d infall"]
       interval: 5s
       timeout: 5s
       retries: 10
 
   redis:
     image: redis:7-alpine
-    container_name: researchfeed-redis
+    container_name: infall-redis
     ports:
       - "6379:6379"
     volumes:
@@ -33,7 +33,7 @@ services:
 
   localstack:
     image: localstack/localstack:3.5
-    container_name: researchfeed-localstack
+    container_name: infall-localstack
     environment:
       - SERVICES=sns,sqs
       - DEBUG=1

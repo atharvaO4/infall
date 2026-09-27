@@ -11,7 +11,7 @@ import httpx
 from shared_python.event_bus import publish_paper_discovered, setup_event_bus
 from shared_python.events.paper import PaperDiscoveredEvent
 
-from researchfeed_ingestion.database import (
+from infall_ingestion.database import (
     async_session_maker,
     get_existing_arxiv_ids,
     insert_papers,
