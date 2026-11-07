@@ -1,17 +1,19 @@
 """Integration tests for processing service - event bus smoke test."""
 
-import pytest
-import pytest_asyncio
 import asyncio
 import os
-from shared_python.events.paper import PaperDiscoveredEvent
+import pytest
+import pytest_asyncio
 from shared_python.event_bus import (
-    setup_event_bus, 
-    publish_paper_discovered, 
+    PAPER_DISCOVERED_QUEUE,
     consume_paper_discovered,
     get_sqs_client,
-    PAPER_DISCOVERED_QUEUE,
+    publish_paper_discovered,
+    setup_event_bus,
 )
+from shared_python.events.paper import PaperDiscoveredEvent
+
+pytestmark = pytest.mark.integration
 
 
 @pytest.fixture(scope="session", autouse=True)

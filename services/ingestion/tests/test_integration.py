@@ -9,6 +9,8 @@ from infall_ingestion.main import (
 )
 from sqlalchemy import text
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.mark.asyncio
 async def test_database_connection(db_session):

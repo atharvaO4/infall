@@ -1,50 +1,56 @@
-.PHONY: lint format test test-unit test-integration up down migrate help
+.PHONY: lint format test test-unit test-integration up down migrate ingest help
 
 # Default target
 help:
 	@echo "Available targets:"
-	@echo "  lint           - Run ruff check and mypy --strict on all services"
-	@echo "  format         - Run ruff format on all services"
-	@echo "  test           - Run pytest on all services (unit tests)"
-	@echo "  test-unit      - Run unit tests (alias for test)"
+	@echo "  lint             - Run ruff check and mypy --strict on all packages and services"
+	@echo "  format           - Run ruff format on all packages and services"
+	@echo "  test             - Run pytest on all packages and services"
+	@echo "  test-unit        - Run unit tests (excluding integration tests)"
 	@echo "  test-integration - Run integration tests (requires 'make up' first)"
-	@echo "  up             - Start docker-compose services (Postgres, Redis, LocalStack)"
-	@echo "  down           - Stop docker-compose services"
-	@echo "  migrate        - Run database migrations"
+	@echo "  up               - Start docker-compose services (Postgres, Redis, LocalStack)"
+	@echo "  down             - Stop docker-compose services"
+	@echo "  migrate          - Run database migrations"
+	@echo "  ingest           - Run arXiv ingestion service locally (requires 'make up')"
 
-# Services to check
-SERVICES := services/ingestion services/api services/processing
+# Packages and services to check
+COMPONENTS := packages/shared-python services/ingestion services/api services/processing
 
 lint:
-	@for svc in $(SERVICES); do \
-		echo "=== Linting $$svc ==="; \
-		cd $$svc && uv run ruff check src/ && uv run mypy --strict src/; \
+	@for comp in $(COMPONENTS); do \
+		echo "=== Linting $$comp ==="; \
+		cd $$comp && uv run ruff check src/ && uv run mypy --strict src/; \
 		cd - > /dev/null; \
 	done
 
 format:
-	@for svc in $(SERVICES); do \
-		echo "=== Formatting $$svc ==="; \
-		cd $$svc && uv run ruff format src/ tests/; \
+	@for comp in $(COMPONENTS); do \
+		echo "=== Formatting $$comp ==="; \
+		cd $$comp && uv run ruff format src/ tests/; \
 		cd - > /dev/null; \
 	done
 
 test:
-	@for svc in $(SERVICES); do \
-		echo "=== Testing $$svc ==="; \
-		cd $$svc && uv run pytest -v; \
+	@for comp in $(COMPONENTS); do \
+		echo "=== Testing $$comp ==="; \
+		cd $$comp && uv run pytest -v; \
 		cd - > /dev/null; \
 	done
 
-test-unit: test
+test-unit:
+	@for comp in $(COMPONENTS); do \
+		echo "=== Unit testing $$comp ==="; \
+		cd $$comp && uv run pytest -v -m "not integration"; \
+		cd - > /dev/null; \
+	done
 
 # Integration tests require running services (make up)
 test-integration: up
 	@echo "=== Running integration tests ==="
 	@echo "--- Ingestion DB integration tests ---"
-	cd services/ingestion && AWS_ENDPOINT_URL=http://localhost:4566 uv run pytest tests/test_integration.py -v
+	cd services/ingestion && AWS_ENDPOINT_URL=http://localhost:4566 uv run pytest tests/test_integration.py -v -m integration
 	@echo "--- Event bus smoke test (publish -> consume) ---"
-	cd services/processing && AWS_ENDPOINT_URL=http://localhost:4566 uv run pytest tests/test_integration.py -v
+	cd services/processing && AWS_ENDPOINT_URL=http://localhost:4566 uv run pytest tests/test_integration.py -v -m integration
 	@echo "=== All integration tests passed ==="
 
 up:
@@ -58,3 +64,12 @@ down:
 
 migrate:
 	cd services/api && uv run alembic upgrade head
+
+ingest: up
+	@echo "=== Running arXiv ingestion service ==="
+	cd services/ingestion && \
+	AWS_ENDPOINT_URL=http://localhost:4566 \
+	AWS_ACCESS_KEY_ID=test \
+	AWS_SECRET_ACCESS_KEY=test \
+	AWS_DEFAULT_REGION=us-east-1 \
+	uv run python -m infall_ingestion.main

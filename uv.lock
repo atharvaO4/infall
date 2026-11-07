@@ -678,7 +678,9 @@ name = "infall-processing"
 version = "0.1.0"
 source = { editable = "services/processing" }
 dependencies = [
+    { name = "asyncpg" },
     { name = "shared-python" },
+    { name = "sqlalchemy" },
 ]
 
 [package.dev-dependencies]
@@ -690,7 +692,11 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "shared-python", editable = "packages/shared-python" }]
+requires-dist = [
+    { name = "asyncpg", specifier = ">=0.31.0" },
+    { name = "shared-python", editable = "packages/shared-python" },
+    { name = "sqlalchemy", specifier = ">=2.0.54" },
+]
 
 [package.metadata.requires-dev]
 dev = [
@@ -1242,10 +1248,12 @@ dependencies = [
     { name = "pydantic-settings" },
 ]
 
-[package.optional-dependencies]
+[package.dev-dependencies]
 dev = [
+    { name = "mypy" },
     { name = "pytest" },
     { name = "pytest-cov" },
+    { name = "ruff" },
 ]
 
 [package.metadata]
@@ -1253,10 +1261,15 @@ requires-dist = [
     { name = "boto3", specifier = ">=1.35" },
     { name = "pydantic", specifier = ">=2.8" },
     { name = "pydantic-settings", specifier = ">=2.3" },
-    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.3" },
-    { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=6.0" },
 ]
-provides-extras = ["dev"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "mypy", specifier = ">=1.10.0" },
+    { name = "pytest", specifier = ">=8.3" },
+    { name = "pytest-cov", specifier = ">=6.0" },
+    { name = "ruff", specifier = ">=0.16.8" },
+]
 
 [[package]]
 name = "six"
