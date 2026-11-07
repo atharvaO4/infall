@@ -86,9 +86,7 @@ class User(Base):
         DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
     )
 
-    __table_args__ = (
-        UniqueConstraint("oauth_provider", "oauth_subject", name="uq_users_oauth"),
-    )
+    __table_args__ = (UniqueConstraint("oauth_provider", "oauth_subject", name="uq_users_oauth"),)
 
 
 class Vote(Base):
@@ -110,9 +108,7 @@ class Vote(Base):
     paper: Mapped["Paper"] = relationship("Paper", back_populates="votes")
     user: Mapped["User"] = relationship("User")
 
-    __table_args__ = (
-        UniqueConstraint("user_id", "paper_id", name="uq_votes_user_paper"),
-    )
+    __table_args__ = (UniqueConstraint("user_id", "paper_id", name="uq_votes_user_paper"),)
 
 
 class Comment(Base):

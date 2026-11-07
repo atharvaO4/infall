@@ -1,5 +1,58 @@
 # Progress Log
 
+## 2026-11-07 — Phase 2: Auth (GitHub OAuth, Redis sessions, login/logout, /me)
+
+### What changed
+- Added `redis>=5.0.0` and `httpx>=0.27.0` to `services/api/pyproject.toml`.
+- Implemented Redis client management in `services/api/src/infall_api/redis_client.py` with singleton connection pool, async dependency, and graceful connection cleanup.
+- Implemented server-side session management and CSRF protection in `services/api/src/infall_api/auth.py`:
+  - `AuthenticatedUser` dataclass (`id`, `username`, `csrf_token`).
+  - Session creation in Redis with 7-day TTL (`session:{session_id}`).
+  - OAuth state storage with 10-minute TTL (`oauth_state:{state}`) and atomic one-time validation/consumption (`validate_and_consume_oauth_state`).
+  - `set_session_cookies` setting `infall_session` (`HttpOnly`, `SameSite=Lax`, `Path=/`, 7-day TTL) and `infall_csrf` (JS accessible, `SameSite=Lax`, `Path=/`, 7-day TTL).
+  - `clear_session_cookies` removing cookies on logout.
+  - FastAPI dependencies: `get_current_user_optional`, `get_current_user` (enforces 401 Unauthorized), and `require_csrf` (enforces 403 Forbidden on missing/invalid `X-CSRF-Token`).
+- Implemented authentication routes in `services/api/src/infall_api/routes/auth.py`:
+  - `GET /auth/login`: verifies `GITHUB_CLIENT_ID`, sanitizes `redirect_url` to prevent open redirects, stores OAuth state in Redis, and redirects 302 to GitHub OAuth authorize endpoint.
+  - `GET /auth/callback`: validates and consumes one-time state token, exchanges code for access token via GitHub API, fetches user profile (`id`, `login`), upserts `User` in Postgres DB, creates Redis session, sets cookies, and redirects 302 to frontend target.
+  - `POST /auth/logout`: destroys session in Redis, clears cookies, and returns `{"status": "ok"}`.
+  - `GET /me` (and `GET /auth/me`): returns current user info (`CurrentUserResponse`) or 401 Unauthorized.
+- Added `CurrentUserResponse` schema to `services/api/src/infall_api/schemas.py`.
+- Registered `auth.router` and `/me` endpoint in `services/api/src/infall_api/main.py`.
+- Added unit tests for all auth routes and CSRF protection in `services/api/tests/test_auth.py` (0 Docker/network needed, fully mocked).
+- Added integration tests in `services/api/tests/test_integration.py` testing session lifecycle against real Redis, and OAuth callback user upsert against real Postgres and real Redis.
+- Updated Next.js frontend:
+  - Added `getLoginUrl`, `getCsrfToken`, and `logout` in `web/lib/api.ts`.
+  - Created client component `web/components/UserNav.tsx` displaying "Log in with GitHub" when unauthenticated, and `{username}` with "Log out" button when authenticated.
+  - Integrated `UserNav` into `web/components/Header.tsx`.
+
+### Files touched
+- `services/api/pyproject.toml`
+- `uv.lock`
+- `services/api/src/infall_api/redis_client.py`
+- `services/api/src/infall_api/auth.py`
+- `services/api/src/infall_api/routes/auth.py`
+- `services/api/src/infall_api/routes/__init__.py`
+- `services/api/src/infall_api/schemas.py`
+- `services/api/src/infall_api/main.py`
+- `services/api/tests/test_auth.py`
+- `services/api/tests/test_integration.py`
+- `web/lib/api.ts`
+- `web/components/UserNav.tsx`
+- `web/components/Header.tsx`
+- `AGENTS.md`
+- `docs/ARCHITECTURE.md`
+- `docs/RUNBOOK.md`
+- `docs/PROGRESS.md`
+
+### Verification
+- `make lint`: All Python packages pass `ruff check` and `mypy --strict`; Next.js web passes `next lint` and `tsc --noEmit`. — verified
+- `make test-unit`: All 25 unit tests pass (shared-python: 3, ingestion: 6, api: 16, processing: 10) with 0 Docker/network needed. — verified
+- `make test-integration`: All 12 integration tests pass (ingestion: 5, processing: 3, api: 4) against real Postgres, real Redis, and real LocalStack. — verified
+- `make build-web`: Next.js production build succeeds with clean route compilation and zero type errors. — verified
+
+---
+
 ## 2026-11-07 — Phase 1: Read-Only Site
 
 ### What changed

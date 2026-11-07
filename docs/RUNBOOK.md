@@ -66,6 +66,22 @@ make build-web
 make format
 ```
 
+## GitHub OAuth Configuration
+
+To enable live GitHub authentication for local testing:
+1. Register a new OAuth App at [GitHub Developer Settings](https://github.com/settings/developers).
+2. Set:
+   - Application name: `InFall (Local)`
+   - Homepage URL: `http://localhost:3000`
+   - Authorization callback URL: `http://localhost:8000/auth/callback`
+3. Copy the Client ID and generate a Client Secret.
+4. In `.env`:
+   ```bash
+   GITHUB_CLIENT_ID=your_client_id
+   GITHUB_CLIENT_SECRET=your_client_secret
+   SESSION_SECRET=generate_with_openssl_rand_hex_32
+   ```
+
 ## Database
 
 - URL: `postgresql+asyncpg://infall:infall@localhost:5432/infall`

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { UserNav } from "./UserNav";
 
 interface HeaderProps {
   currentSort?: "hot" | "new";
@@ -15,12 +16,7 @@ export function Header({ currentSort }: HeaderProps) {
           <span className="text-xs text-gray-500">Research Paper Feed</span>
         </div>
         <nav aria-label="User navigation" className="text-sm">
-          <a
-            href="http://localhost:8000/auth/login"
-            className="text-gray-700 hover:text-gray-900 no-underline border border-gray-300 px-3 py-1 rounded"
-          >
-            Log in with GitHub
-          </a>
+          <UserNav />
         </nav>
       </div>
       <nav aria-label="Feed sorting" className="mt-4 flex space-x-4 text-sm">

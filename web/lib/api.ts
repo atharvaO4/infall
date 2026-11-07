@@ -48,3 +48,32 @@ export async function fetchMe(): Promise<User | null> {
     return null;
   }
 }
+
+export function getCsrfToken(): string | null {
+  if (typeof document === "undefined") return null;
+  const match = document.cookie.match(new RegExp("(^|;\\s*)infall_csrf=([^;]*)"));
+  return match ? decodeURIComponent(match[2]) : null;
+}
+
+export function getLoginUrl(redirectUrl = "/"): string {
+  return `${API_BASE_URL}/auth/login?redirect_url=${encodeURIComponent(redirectUrl)}`;
+}
+
+export async function logout(): Promise<boolean> {
+  try {
+    const csrfToken = getCsrfToken();
+    const headers: Record<string, string> = {};
+    if (csrfToken) {
+      headers["X-CSRF-Token"] = csrfToken;
+    }
+    const res = await fetch(`${API_BASE_URL}/auth/logout`, {
+      method: "POST",
+      credentials: "include",
+      headers,
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+

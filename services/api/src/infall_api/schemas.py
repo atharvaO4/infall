@@ -47,3 +47,11 @@ class PaperListResponse(BaseModel):
     limit: int
     offset: int
     sort: str
+
+
+class CurrentUserResponse(BaseModel):
+    """Authenticated user info."""
+
+    id: int
+    username: str
+    logged_in: bool = True

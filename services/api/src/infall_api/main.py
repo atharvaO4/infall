@@ -1,11 +1,14 @@
 """Main FastAPI application for InFall API."""
 
 import os
+from typing import Annotated
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from infall_api.routes import papers
+from infall_api.auth import AuthenticatedUser, get_current_user
+from infall_api.routes import auth, papers
+from infall_api.schemas import CurrentUserResponse
 
 app = FastAPI(title="InFall API")
 
@@ -23,6 +26,15 @@ app.add_middleware(
 
 # Register route modules
 app.include_router(papers.router)
+app.include_router(auth.router)
+
+
+@app.get("/me", response_model=CurrentUserResponse)
+async def me(
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+) -> CurrentUserResponse:
+    """Current user endpoint matching ADR 0004 specification."""
+    return CurrentUserResponse(id=user.id, username=user.username, logged_in=True)
 
 
 @app.get("/health")

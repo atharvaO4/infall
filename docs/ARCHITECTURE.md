@@ -58,6 +58,14 @@ InFall provides a research paper feed pipeline: arXiv ingestion → AI summariza
   - `GET /health` → `{"status": "ok"}`
   - `GET /papers?sort=new|hot&limit=25&offset=0` → paginated list of papers with vote/comment counts and hot ranking
   - `GET /papers/{arxiv_id}` → detail view with metadata and full abstract
+  - `GET /auth/login` → initiates GitHub OAuth authorization redirect with sanitized `redirect_url`
+  - `GET /auth/callback` → exchanges code for token, upserts `User`, creates Redis session, sets `infall_session` and `infall_csrf` cookies, redirects to frontend
+  - `POST /auth/logout` → destroys session in Redis, clears cookies
+  - `GET /me` → returns current authenticated user info (`CurrentUserResponse`) or 401 Unauthorized
+- Authentication & Sessions:
+  - Server-side Redis sessions (`session:{session_id}`) with 7-day TTL
+  - Session cookie (`infall_session`): `HttpOnly`, `SameSite=Lax`, `Path=/`
+  - CSRF cookie (`infall_csrf`): JS-readable, `SameSite=Lax`, `Path=/`, validated against session via `require_csrf` on mutating requests
 - CORS middleware allowlisting frontend origins
 - Owns Alembic migrations
 
@@ -65,9 +73,10 @@ InFall provides a research paper feed pipeline: arXiv ingestion → AI summariza
 - Next.js 14 (App Router) + TypeScript strict mode + Tailwind CSS
 - Design tokens defined as CSS custom properties in `web/styles/tokens.css` per ADR 0003 and Rule 14
 - System font stack, neutral grays, single accent color (`#2563eb`), light mode only
-- Pages:
+- Pages & Components:
   - `/feed` — sort tabs (Hot, New), paper cards, pagination controls
   - `/papers/[arxiv_id]` — paper detail view with original abstract, links to arXiv/PDF, and plain-language summary block
+  - `Header` & `UserNav` — dynamic auth state displaying "Log in with GitHub" when unauthenticated, and `{username}` + "Log out" button with CSRF handling when logged in
 
 ## Shared Packages
 
