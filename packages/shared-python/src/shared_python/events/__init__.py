@@ -1,1 +1,1 @@
-"""Event schemas for ResearchFeed."""
+"""Event schemas for InFall."""
