@@ -50,7 +50,7 @@ infall/
 ## Current Phase: feat/basic-website
 
 - [x] Phase 0 — Orientation and plan
-- [ ] Phase 1 — Read-only site (fix issues, GET /papers, web skeleton)
+- [x] Phase 1 — Read-only site (fix issues, GET /papers, web skeleton)
 - [ ] Phase 2 — Auth (GitHub OAuth, sessions, login/logout)
 - [ ] Phase 3 — Votes and comments
 - [ ] Phase 4 — Summaries (hybrid flow, worker, featured job, UI)

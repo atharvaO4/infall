@@ -4,7 +4,7 @@
 
 ## Overview
 
-InFall is currently in MVP / scaffolding stage. The system has three Python services and a placeholder web frontend, backed by Postgres (pgvector), Redis, and LocalStack (SNS/SQS).
+InFall provides a research paper feed pipeline: arXiv ingestion → AI summarization worker → community API → Next.js web frontend. Backed by PostgreSQL (pgvector), Redis (sessions/cache), and LocalStack (SNS/SQS).
 
 ```
 ┌─────────────┐     ┌──────────────┐     ┌────────────────┐
@@ -15,14 +15,25 @@ InFall is currently in MVP / scaffolding stage. The system has three Python serv
                            ▼                     ▼
                     ┌──────────────┐     ┌────────────────┐
                     │  Postgres    │     │  Processing    │
-                    │  (papers)    │◀────│  Service       │
-                    └──────┬───────┘     │  (stub)        │
-                           │             └────────────────┘
+                    │  (papers,    │◀────│  Service       │
+                    │   users,     │     │  (LLM adapter) │
+                    │   votes,     │     └────────────────┘
+                    │   comments)  │
+                    └──────┬───────┘
+                           │
                            ▼
                     ┌──────────────┐
                     │  API Service │
                     │  (FastAPI)   │
                     │  GET /health │
+                    │  GET /papers │
+                    └──────┬───────┘
+                           │ (HTTP/JSON + CORS)
+                           ▼
+                    ┌──────────────┐
+                    │ Web Frontend │
+                    │ (Next.js 14) │
+                    │ :3000        │
                     └──────────────┘
 ```
 
@@ -33,17 +44,30 @@ InFall is currently in MVP / scaffolding stage. The system has three Python serv
 - Parses Atom XML responses
 - Deduplicates by `arxiv_id` against Postgres
 - Inserts new papers and publishes `paper.discovered` events to SNS
-- Entry point: `python -m infall_ingestion.main`
+- Entry point: `python -m infall_ingestion.main` (or `make ingest`)
 
 ### Processing (`services/processing`)
 - Consumes `paper.discovered` events from SQS
-- **Currently a stub**: logs event details, no summarization
+- Isolates LLM interactions behind provider-neutral adapter (`llm_adapter.py`) per ADR 0002
+- Neutral environment variables: `LLM_API_KEY`, `LLM_MODEL`, `LLM_DAILY_CAP`, `LLM_BASE_URL`
 - Entry point: `python -m infall_processing.main`
 
 ### API (`services/api`)
-- FastAPI application
-- Single endpoint: `GET /health` → `{"status": "ok"}`
-- Owns Alembic migrations for the database schema
+- FastAPI application on port 8000
+- Endpoints:
+  - `GET /health` → `{"status": "ok"}`
+  - `GET /papers?sort=new|hot&limit=25&offset=0` → paginated list of papers with vote/comment counts and hot ranking
+  - `GET /papers/{arxiv_id}` → detail view with metadata and full abstract
+- CORS middleware allowlisting frontend origins
+- Owns Alembic migrations
+
+### Web Frontend (`web/`)
+- Next.js 14 (App Router) + TypeScript strict mode + Tailwind CSS
+- Design tokens defined as CSS custom properties in `web/styles/tokens.css` per ADR 0003 and Rule 14
+- System font stack, neutral grays, single accent color (`#2563eb`), light mode only
+- Pages:
+  - `/feed` — sort tabs (Hot, New), paper cards, pagination controls
+  - `/papers/[arxiv_id]` — paper detail view with original abstract, links to arXiv/PDF, and plain-language summary block
 
 ## Shared Packages
 
@@ -51,36 +75,20 @@ InFall is currently in MVP / scaffolding stage. The system has three Python serv
 - `PaperDiscoveredEvent` — Pydantic model (versioned, frozen)
 - `event_bus` — SNS/SQS setup, publish, consume helpers
 
-### `packages/shared-types`
-- Placeholder for TypeScript types (empty)
-
 ## Database
 
 PostgreSQL 16 with pgvector extension.
 
-### `papers` table (migration `819cee6461ec`)
-| Column | Type | Notes |
-|---|---|---|
-| id | BIGINT (identity) | PK |
-| arxiv_id | VARCHAR(50) | Unique |
-| title | TEXT | |
-| authors | TEXT[] | |
-| abstract | TEXT | |
-| categories | TEXT[] | GIN index |
-| submitted_date | TIMESTAMPTZ | B-tree index |
-| pdf_url | TEXT | |
-| doi | TEXT | Nullable |
-| event_version | INTEGER | Default 1 |
-| created_at | TIMESTAMPTZ | server default now() |
-| updated_at | TIMESTAMPTZ | server default now() |
+### Schema Migrations (`services/api/alembic/versions/`)
+1. `819cee6461ec_create_papers_table.py`: Initial `papers` table.
+2. `a1b2c3d4e5f6_add_community_and_summarization_schema.py`:
+   - `papers` columns: `hook`, `summary`, `summarized_at`, `summary_status`, `summary_model`, `summary_prompt_version`, `is_featured`, `source_type`.
+   - `users`: `id`, `oauth_provider`, `oauth_subject`, `username`, `created_at`, `updated_at`.
+   - `votes`: `id`, `user_id`, `paper_id`, `created_at`.
+   - `comments`: `id`, `paper_id`, `user_id`, `parent_id`, `body`, `created_at`, `updated_at`.
+   - `summarize_requests`: `id`, `user_id`, `paper_id`, `requested_at`.
 
-## Event Bus
-
-- SNS topic: `paper-discovered`
-- SQS queue: `paper-discovered-queue` (subscribed to topic)
-- Raw message delivery enabled
-- LocalStack for local development
-
-## Infrastructure
-
-Docker Compose provides Postgres, Redis, and LocalStack. See `docker-compose.yml`.
+## Hot Ranking Formula (ADR 0005)
+Computed at query time in PostgreSQL:
+$$\text{score} = \frac{\text{votes}}{(\text{age\_hours} + 2)^{1.5}}$$
+where `age_hours` is hours since `submitted_date`. Ties broken by newest `submitted_date`.
