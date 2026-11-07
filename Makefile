@@ -1,17 +1,21 @@
-.PHONY: lint format test test-unit test-integration up down migrate ingest help
+.PHONY: lint format test test-unit test-integration up down migrate ingest dev dev-api dev-web build-web help
 
 # Default target
 help:
 	@echo "Available targets:"
-	@echo "  lint             - Run ruff check and mypy --strict on all packages and services"
+	@echo "  lint             - Run ruff check and mypy --strict on Python; eslint and tsc on web"
 	@echo "  format           - Run ruff format on all packages and services"
 	@echo "  test             - Run pytest on all packages and services"
 	@echo "  test-unit        - Run unit tests (excluding integration tests)"
 	@echo "  test-integration - Run integration tests (requires 'make up' first)"
+	@echo "  build-web        - Run Next.js production build"
 	@echo "  up               - Start docker-compose services (Postgres, Redis, LocalStack)"
 	@echo "  down             - Stop docker-compose services"
 	@echo "  migrate          - Run database migrations"
 	@echo "  ingest           - Run arXiv ingestion service locally (requires 'make up')"
+	@echo "  dev-api          - Run FastAPI backend service on http://localhost:8000"
+	@echo "  dev-web          - Run Next.js web frontend on http://localhost:3000"
+	@echo "  dev              - Start docker services, API, and Web frontend concurrently"
 
 # Packages and services to check
 COMPONENTS := packages/shared-python services/ingestion services/api services/processing
@@ -22,6 +26,8 @@ lint:
 		cd $$comp && uv run ruff check src/ && uv run mypy --strict src/; \
 		cd - > /dev/null; \
 	done
+	@echo "=== Linting web ==="
+	cd web && npm run lint && npm run typecheck
 
 format:
 	@for comp in $(COMPONENTS); do \
@@ -55,6 +61,10 @@ test-integration: up
 	cd services/api && uv run pytest tests/test_integration.py -v -m integration
 	@echo "=== All integration tests passed ==="
 
+build-web:
+	@echo "=== Building web frontend ==="
+	cd web && npm run build
+
 up:
 	docker compose up -d
 	@echo "Waiting for services to be healthy..."
@@ -75,3 +85,19 @@ ingest: up
 	AWS_SECRET_ACCESS_KEY=test \
 	AWS_DEFAULT_REGION=us-east-1 \
 	uv run python -m infall_ingestion.main
+
+dev-api: up
+	@echo "=== Starting API server on http://localhost:8000 ==="
+	cd services/api && uv run uvicorn infall_api.main:app --reload --port 8000
+
+dev-web:
+	@echo "=== Starting Web frontend on http://localhost:3000 ==="
+	cd web && npm run dev
+
+dev: up
+	@echo "=== Starting InFall development environment ==="
+	@echo "API: http://localhost:8000 | Web: http://localhost:3000"
+	@trap 'kill 0' EXIT; \
+	(cd services/api && uv run uvicorn infall_api.main:app --reload --port 8000) & \
+	(cd web && npm run dev) & \
+	wait
