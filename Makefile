@@ -51,6 +51,8 @@ test-integration: up
 	cd services/ingestion && AWS_ENDPOINT_URL=http://localhost:4566 uv run pytest tests/test_integration.py -v -m integration
 	@echo "--- Event bus smoke test (publish -> consume) ---"
 	cd services/processing && AWS_ENDPOINT_URL=http://localhost:4566 uv run pytest tests/test_integration.py -v -m integration
+	@echo "--- API DB integration tests ---"
+	cd services/api && uv run pytest tests/test_integration.py -v -m integration
 	@echo "=== All integration tests passed ==="
 
 up:
