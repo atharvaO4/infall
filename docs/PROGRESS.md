@@ -1,5 +1,46 @@
 # Progress Log
 
+## 2026-11-09 — Phase 5: Hardening and Handoff
+
+### What changed
+- **Security Audit & Hardening**:
+  - Confirmed all database operations use SQLAlchemy ORM or bound parameterized expressions (`text("INTERVAL '24 hours'")`, etc.) with zero SQL injection risk.
+  - Verified complete absence of `dangerouslySetInnerHTML` in `web/` components; all user input (titles, abstracts, comments, hooks) renders safely as plain text.
+  - Verified CSRF protection and session validation across all mutating routes (`POST /papers/{arxiv_id}/vote`, `POST /papers/{arxiv_id}/comments`, `DELETE /comments/{comment_id}`, `POST /papers/{arxiv_id}/summarize`).
+  - Confirmed input length bounds on comments (1–5000 characters) and pagination query parameters.
+  - Confirmed rate-limiting enforcement on summarization requests (per-user 24-hour limit of 10 requests, with atomic conditional update preventing race conditions and stale worker lock recovery after 15 minutes).
+  - Verified secrets protection: `.env` is strictly git-ignored; `.env.example` is complete with placeholders and comments; no secret keys are logged, echoed, or included in client bundles.
+  - Verified LLM provider neutrality per ADR 0002: vendor imports and client calls isolated exclusively to `infall_processing.llm_adapter`.
+- **Repository Hygiene & Cleanliness**:
+  - Confirmed zero occurrences of legacy names ("ResearchFeed") in active source code and docs.
+  - Verified `docs/TODO.md` contains all deferred and out-of-scope ideas (impact classification, user profiles, following feeds, buzz enrichment, search, nested comment UI, downvotes, notifications, etc.).
+  - Verified all 14 ground rules in `AGENTS.md` and conventions in `docs/CONVENTIONS.md`.
+  - Updated `AGENTS.md` checklist with all phases (Phases 0–5) completed.
+  - Finalized `docs/ARCHITECTURE.md` and `docs/RUNBOOK.md` with complete operating and testing instructions.
+- **Final Quality Gates**:
+  - `make lint`: 100% pass across all packages and services (`ruff check`, `mypy --strict`, `next lint`, `tsc --noEmit`).
+  - `make test-unit`: All 66 unit tests pass with zero Docker/network dependencies.
+  - `make test-integration`: All 15 integration tests pass against real PostgreSQL, Redis, and LocalStack.
+  - `make build-web`: Next.js production build succeeds with clean page compilation.
+  - GitHub Actions CI: 100% green on branch `feat/basic-website`.
+
+### Files touched
+- `AGENTS.md`
+- `docs/PROGRESS.md`
+- `docs/RUNBOOK.md`
+- `docs/ARCHITECTURE.md`
+- `docs/TODO.md`
+- `docs/CONVENTIONS.md`
+
+### Verification
+- `make lint` passed with 0 errors across all 5 components (`packages/shared-python`, `services/ingestion`, `services/api`, `services/processing`, `web`). — verified
+- `make test-unit` passed (66 tests in 0.71s, 0 network/Docker needed). — verified
+- `make test-integration` passed (15 tests in 3.69s). — verified
+- `make build-web` passed (Next.js production build optimized in ~13s). — verified
+- GitHub Actions CI run `42579108374` green (`lint-and-test` passed in 1m38s, `integration-tests` passed in 1m21s). — verified
+
+---
+
 ## 2026-11-09 — Phase 4: Summaries (Hybrid Flow, Worker, Featured Job, UI)
 
 ### What changed

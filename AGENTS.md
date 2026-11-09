@@ -54,4 +54,4 @@ infall/
 - [x] Phase 2 — Auth (GitHub OAuth, sessions, login/logout)
 - [x] Phase 3 — Votes and comments
 - [x] Phase 4 — Summaries (hybrid flow, worker, featured job, UI)
-- [ ] Phase 5 — Hardening and handoff
+- [x] Phase 5 — Hardening and handoff
