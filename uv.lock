@@ -600,6 +600,8 @@ dependencies = [
     { name = "asyncpg" },
     { name = "fastapi" },
     { name = "greenlet" },
+    { name = "httpx" },
+    { name = "redis" },
     { name = "shared-python" },
     { name = "sqlalchemy" },
     { name = "uvicorn" },
@@ -621,6 +623,8 @@ requires-dist = [
     { name = "asyncpg", specifier = ">=0.31.0" },
     { name = "fastapi", specifier = ">=0.141.1" },
     { name = "greenlet", specifier = ">=3.5.6" },
+    { name = "httpx", specifier = ">=0.27.0" },
+    { name = "redis", specifier = ">=5.0.0" },
     { name = "shared-python", editable = "packages/shared-python" },
     { name = "sqlalchemy", specifier = ">=2.0.54" },
     { name = "uvicorn", specifier = ">=0.52.4" },
@@ -678,7 +682,11 @@ name = "infall-processing"
 version = "0.1.0"
 source = { editable = "services/processing" }
 dependencies = [
+    { name = "asyncpg" },
+    { name = "httpx" },
+    { name = "python-dotenv" },
     { name = "shared-python" },
+    { name = "sqlalchemy" },
 ]
 
 [package.dev-dependencies]
@@ -690,7 +698,13 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "shared-python", editable = "packages/shared-python" }]
+requires-dist = [
+    { name = "asyncpg", specifier = ">=0.31.0" },
+    { name = "httpx", specifier = ">=0.27.0" },
+    { name = "python-dotenv", specifier = ">=1.0.0" },
+    { name = "shared-python", editable = "packages/shared-python" },
+    { name = "sqlalchemy", specifier = ">=2.0.54" },
+]
 
 [package.metadata.requires-dev]
 dev = [
@@ -1181,6 +1195,15 @@ wheels = [
 ]
 
 [[package]]
+name = "redis"
+version = "8.1.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/a8/99/604f0b666d4c616d891cf77ebb9db6bb21601344c051aebf1b72b9ff915f/redis-8.1.0.tar.gz", hash = "sha256:6e1a19beef9225c83efd689c7e6b7da2d5215b1f42cd13b7fc3714d0a09c7b25", size = 5254356, upload-time = "2026-07-30T08:51:00.269Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/66/9d/c5731f6e3608663d4d3656fd8d3aecee8b509c3082818f5a13eae925baea/redis-8.1.0-py3-none-any.whl", hash = "sha256:a4fe1aac3d3b3cc791d4b3d5931c5a956045dc951ee74d1c913ee3ac4d2ee9fb", size = 560618, upload-time = "2026-07-30T08:50:58.497Z" },
+]
+
+[[package]]
 name = "requests"
 version = "2.34.2"
 source = { registry = "https://pypi.org/simple" }
@@ -1242,10 +1265,12 @@ dependencies = [
     { name = "pydantic-settings" },
 ]
 
-[package.optional-dependencies]
+[package.dev-dependencies]
 dev = [
+    { name = "mypy" },
     { name = "pytest" },
     { name = "pytest-cov" },
+    { name = "ruff" },
 ]
 
 [package.metadata]
@@ -1253,10 +1278,15 @@ requires-dist = [
     { name = "boto3", specifier = ">=1.35" },
     { name = "pydantic", specifier = ">=2.8" },
     { name = "pydantic-settings", specifier = ">=2.3" },
-    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.3" },
-    { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=6.0" },
 ]
-provides-extras = ["dev"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "mypy", specifier = ">=1.10.0" },
+    { name = "pytest", specifier = ">=8.3" },
+    { name = "pytest-cov", specifier = ">=6.0" },
+    { name = "ruff", specifier = ">=0.16.8" },
+]
 
 [[package]]
 name = "six"

@@ -1,4 +1,4 @@
-# shared-python: Shared Python utilities and event schemas for ResearchFeed
+# shared-python: Shared Python utilities and event schemas for InFall
 
 This package contains Pydantic models for events that cross service boundaries,
 configuration settings, and other shared utilities.

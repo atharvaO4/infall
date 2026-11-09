@@ -2,65 +2,56 @@
 
 ## Project Summary
 
-InFall is a social feed platform for research papers: ingestion → LLM summarization → industry-impact tagging → Reddit-style voting/comments → Instagram-style follow graph and profiles. The **source of truth** for architecture, MVP scope, and tech stack is [docs/InFall_System_Design.md](docs/InFall_System_Design.md) (the Markdown version; the `.docx` is for humans only). Current phase: **Phase 1 / MVP, scaffolding stage**.
+InFall is a social feed platform for research papers: ingestion → LLM summarization → voting/comments. The **source of truth** for long-term architecture is [docs/InFall_System_Design.md](docs/InFall_System_Design.md). Extended rules live in [docs/CONVENTIONS.md](docs/CONVENTIONS.md).
 
 ## Repository Structure
 
 ```
 infall/
-├── README.md                    # Project overview, links to design doc
 ├── AGENTS.md                    # This file — read first in every session
 ├── pyproject.toml               # Root uv workspace config
 ├── .github/workflows/           # GitHub Actions CI/CD pipelines
-├── infra/terraform/             # Infrastructure as Code (Terraform)
 ├── services/
 │   ├── ingestion/               # arXiv polling → "paper.discovered" events
-│   ├── processing/              # AI pipeline: text extraction → summarization → embedding
-│   └── api/                     # API Gateway/BFF + Feed/Ranking + Community (votes, comments)
-│                                # NOTE: Merges design doc's Feed & Ranking Service (§3.4) and
-│                                # Community Service (§3.5) into one deployable for MVP.
-│                                # This is intentional, not an oversight. See ADR when created.
-├── web/                         # Next.js (React) frontend
+│   ├── processing/              # LLM summarization worker (provider-neutral adapter)
+│   └── api/                     # FastAPI: feed, papers, votes, comments, auth, summarize
+├── web/                         # Next.js (React + TypeScript + Tailwind) frontend
 ├── packages/
 │   ├── shared-types/            # TypeScript types shared across services & frontend
-│   └── shared-python/           # Cross-service event schemas (Pydantic models).
-│                                # Currently: PaperDiscoveredEvent. Any new service consuming
-│                                # or publishing an event MUST depend on this package rather
-│                                # than redefining the schema locally.
-└── docs/adr/                    # Architecture Decision Records
+│   └── shared-python/           # Cross-service event schemas (Pydantic models)
+├── docs/
+│   ├── InFall_System_Design.md  # Long-term design (DO NOT MODIFY)
+│   ├── ARCHITECTURE.md          # System as built
+│   ├── CONVENTIONS.md           # Extended rules
+│   ├── RUNBOOK.md               # How to run, test, debug
+│   ├── PROGRESS.md              # Work log with evidence
+│   ├── TODO.md                  # Deferred ideas
+│   └── adr/                     # Architecture Decision Records
+└── infra/                       # IaC (DO NOT MODIFY)
 ```
 
 ## Ground Rules
 
-1. **Small, reviewable steps** — Anything touching >5 files or adding new architecture (new service, datastore, external dependency) needs explicit confirmation first.
-2. **Use `uv` for all Python dependency/env management** — Never bare `pip`, `poetry`, or `conda`.
-3. **Run lint/type-check/tests only via Makefile targets** (`make lint`, `make test`, `make typecheck`) once they exist — Never invent ad hoc commands.
-4. **Conventional Commits** — `feat:`, `fix:`, `chore:`, `refactor:`, `docs:`, `test:` — one logical change per commit.
-5. **Every new endpoint or worker needs a test before it's done.**
-6. **Stop and ask before:**
-   - Editing already-applied DB migrations
-   - Deleting files
-   - Changing CI/CD config
-   - Upgrading a major dependency
+1. **Small, reviewable steps.** Ask before: adding infrastructure, datastores, or third-party services; adding heavy dependencies or upgrading major versions; deleting files; editing an applied migration; changing CI beyond adding web build/test steps.
+2. **Write only the code the current scope needs.** No speculative abstractions, unused deps, dead code, or placeholder features. Deferred ideas → `docs/TODO.md`.
+3. **Tooling:** `uv` for Python (never pip/poetry/conda), `npm` for web. Run lint, tests, and services through Makefile targets; if one is missing, add it.
+4. **Quality gates before every commit:** `make lint` and `make test-unit`. Run `make test-integration` (needs Docker) before any push that touches DB or event code.
+5. **Every endpoint and worker gets tests.** Unit tests need no Docker/network. Integration tests carry `@pytest.mark.integration`. No real LLM calls in tests.
+6. **Evidence over claims.** Show raw output. Never write "expected" or "works" without proof. In docs, keep "verified (how)" separate from "written but not verified".
+7. **Git:** Conventional Commits, one logical change per commit, no force-push or `--no-verify`. One agent per branch. Open PRs against `main`; do not merge.
+8. **Migrations:** one new Alembic migration per schema change; never edit an applied one. Event schemas change additively; bump `event_version` for breaking changes.
+9. **Secrets:** never print, log, commit, or put in the browser bundle. `.env` is git-ignored; keep `.env.example` current. Ask for credentials by variable name and wait.
+10. **LLM provider neutrality.** Vendor-specific code in ONE adapter module. Neutral names everywhere else: `LLM_API_KEY`, `LLM_MODEL`, `LLM_DAILY_CAP`, `LLM_BASE_URL`. See [ADR 0002](docs/adr/0002-llm-provider-neutrality.md).
+11. **Docs duty.** After each unit of work update: `PROGRESS.md`, `RUNBOOK.md`, `ARCHITECTURE.md`, `TODO.md`, ADRs, and this checklist.
+12. **Security:** parameterized queries; render user text as text; httpOnly + SameSite=Lax cookies with CSRF; validate input lengths; CORS allowlist from env; rate-limit comments and summarize.
+13. **Do not modify:** `docs/InFall_System_Design.*`, applied migrations, or `infra/`.
+14. **Web UI:** all design tokens in `web/styles/tokens.css`; system fonts, neutral grays, one accent, light mode only; no dark mode, animations, icon packs, or UI libraries; semantic HTML; one centered column (~720 px max); plain labels; small components; server rendering preferred. See [ADR 0003](docs/adr/0003-web-stack.md).
 
-## Current Phase: Phase 1 / MVP, Scaffolding Stage
+## Current Phase: feat/basic-website
 
-MVP Feature Checklist (from design doc §6):
-
-- [ ] Ingestion — arXiv only (cs.\*, plus 2-3 categories), poll every few hours
-- [ ] Summarization — one-line hook + short plain-language summary per paper
-- [ ] Feed — New and Hot/Trending only; no personalization
-- [ ] Voting — upvote/downvote on papers
-- [ ] Comments — flat or lightly-nested comments per paper
-- [ ] Auth — email + OAuth (Google/GitHub) sign-in
-- [ ] Paper detail page — full summary, link to original, vote and comment UI
-
-**Explicitly OUT of MVP scope:** impact classification, buzz enrichment (X/HN/Reddit), follow graph/profiles/My Field/Following tabs, mobile apps, semantic search.
-
-## Do NOT
-
-- Add new infrastructure (databases, queues, external APIs) without flagging it first
-- Touch already-applied DB migrations
-- Commit secrets, `.env` files, or any credentials
-- Invent new workflow commands — use Makefile targets
-- Make large multi-file refactors without asking
+- [x] Phase 0 — Orientation and plan
+- [x] Phase 1 — Read-only site (fix issues, GET /papers, web skeleton)
+- [x] Phase 2 — Auth (GitHub OAuth, sessions, login/logout)
+- [x] Phase 3 — Votes and comments
+- [x] Phase 4 — Summaries (hybrid flow, worker, featured job, UI)
+- [x] Phase 5 — Hardening and handoff
