@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { CommentSection } from "@/components/CommentSection";
+import { VoteButton } from "@/components/VoteButton";
 import { fetchPaper } from "@/lib/api";
 
 interface PaperDetailPageProps {
@@ -59,23 +61,30 @@ export default async function PaperDetailPage({ params }: PaperDetailPageProps) 
           <p className="font-mono text-gray-500">arXiv:{paper.arxiv_id}</p>
         </div>
 
-        <div className="mt-4 flex items-center space-x-4 text-xs">
-          <a
-            href={`https://arxiv.org/abs/${paper.arxiv_id}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-accent hover:text-accent-hover font-medium"
-          >
-            arXiv Page ↗
-          </a>
-          <a
-            href={paper.pdf_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-accent hover:text-accent-hover font-medium"
-          >
-            Download PDF ↗
-          </a>
+        <div className="mt-4 flex items-center justify-between">
+          <div className="flex items-center space-x-4 text-xs">
+            <a
+              href={`https://arxiv.org/abs/${paper.arxiv_id}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-accent hover:text-accent-hover font-medium"
+            >
+              arXiv Page ↗
+            </a>
+            <a
+              href={paper.pdf_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-accent hover:text-accent-hover font-medium"
+            >
+              Download PDF ↗
+            </a>
+          </div>
+          <VoteButton
+            arxivId={paper.arxiv_id}
+            initialVoted={paper.user_has_voted}
+            initialCount={paper.vote_count}
+          />
         </div>
       </header>
 
@@ -128,21 +137,8 @@ export default async function PaperDetailPage({ params }: PaperDetailPageProps) 
         </p>
       </section>
 
-      {/* Community Section: Votes and Comments */}
-      <section id="comments" aria-labelledby="comments-heading" className="border-t border-gray-200 pt-6">
-        <div className="flex items-center justify-between mb-4">
-          <h2 id="comments-heading" className="text-base font-bold text-gray-900">
-            Discussion ({paper.comment_count})
-          </h2>
-          <div className="text-xs text-gray-500">
-            ▲ {paper.vote_count} {paper.vote_count === 1 ? "vote" : "votes"}
-          </div>
-        </div>
-
-        <p className="text-sm text-gray-500 italic py-4">
-          Comments and voting are coming in Phase 3.
-        </p>
-      </section>
+      {/* Community Section: Comments */}
+      <CommentSection arxivId={paper.arxiv_id} />
     </article>
   );
 }

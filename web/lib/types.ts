@@ -41,3 +41,24 @@ export interface User {
   username: string;
   logged_in: boolean;
 }
+
+export interface VoteResponse {
+  voted: boolean;
+  vote_count: number;
+}
+
+export interface CommentItem {
+  id: number;
+  paper_id: number;
+  user_id: number;
+  username: string;
+  parent_id: number | null;
+  body: string;
+  created_at: string;
+  is_own: boolean;
+}
+
+export interface CommentsResponse {
+  comments: CommentItem[];
+  total: number;
+}

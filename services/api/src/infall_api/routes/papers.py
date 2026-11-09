@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from infall_api.auth import AuthenticatedUser, get_current_user_optional
 from infall_api.database import get_db
 from infall_api.models import Comment, Paper, Vote
 from infall_api.schemas import PaperDetail, PaperListItem, PaperListResponse
@@ -16,6 +17,7 @@ router = APIRouter(prefix="/papers", tags=["papers"])
 @router.get("", response_model=PaperListResponse)
 async def list_papers(
     db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[AuthenticatedUser | None, Depends(get_current_user_optional)],
     sort: Literal["new", "hot"] = "hot",
     limit: int = Query(default=25, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
@@ -63,6 +65,18 @@ async def list_papers(
     result = await db.execute(query)
     rows = result.all()
 
+    # Look up which papers the current user has voted on (if authenticated)
+    voted_paper_ids: set[int] = set()
+    if current_user is not None and rows:
+        paper_ids = [row[0].id for row in rows]
+        voted_result = await db.execute(
+            select(Vote.paper_id).where(
+                Vote.user_id == current_user.id,
+                Vote.paper_id.in_(paper_ids),
+            )
+        )
+        voted_paper_ids = {row[0] for row in voted_result.all()}
+
     items: list[PaperListItem] = []
     for paper, vote_count, comment_count in rows:
         item = PaperListItem(
@@ -82,7 +96,7 @@ async def list_papers(
             source_type=paper.source_type,
             vote_count=vote_count,
             comment_count=comment_count,
-            user_has_voted=False,
+            user_has_voted=paper.id in voted_paper_ids,
         )
         items.append(item)
 
@@ -99,6 +113,7 @@ async def list_papers(
 async def get_paper(
     arxiv_id: str,
     db: Annotated[AsyncSession, Depends(get_db)],
+    current_user: Annotated[AuthenticatedUser | None, Depends(get_current_user_optional)],
 ) -> PaperDetail:
     """Retrieve details of a single paper by its arXiv identifier."""
     votes_subq = (
@@ -131,6 +146,18 @@ async def get_paper(
         )
 
     paper, vote_count, comment_count = row
+
+    # Check if the current user has voted
+    user_has_voted = False
+    if current_user is not None:
+        vote_check = await db.execute(
+            select(Vote.id).where(
+                Vote.user_id == current_user.id,
+                Vote.paper_id == paper.id,
+            )
+        )
+        user_has_voted = vote_check.first() is not None
+
     return PaperDetail(
         id=paper.id,
         arxiv_id=paper.arxiv_id,
@@ -148,7 +175,7 @@ async def get_paper(
         source_type=paper.source_type,
         vote_count=vote_count,
         comment_count=comment_count,
-        user_has_voted=False,
+        user_has_voted=user_has_voted,
         summary_model=paper.summary_model,
         summary_prompt_version=paper.summary_prompt_version,
         summarized_at=paper.summarized_at,

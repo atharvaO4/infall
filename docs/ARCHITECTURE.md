@@ -62,6 +62,10 @@ InFall provides a research paper feed pipeline: arXiv ingestion → AI summariza
   - `GET /auth/callback` → exchanges code for token, upserts `User`, creates Redis session, sets `infall_session` and `infall_csrf` cookies, redirects to frontend
   - `POST /auth/logout` → destroys session in Redis, clears cookies
   - `GET /me` → returns current authenticated user info (`CurrentUserResponse`) or 401 Unauthorized
+  - `POST /papers/{arxiv_id}/vote` → toggles upvote on/off for authenticated user; returns updated vote status and count
+  - `GET /papers/{arxiv_id}/comments` → lists flat comments for paper; flags comments authored by the current user (`is_own`)
+  - `POST /papers/{arxiv_id}/comments` → creates new comment on paper; requires login + CSRF token
+  - `DELETE /comments/{comment_id}` → deletes comment owned by current user; requires login + CSRF token
 - Authentication & Sessions:
   - Server-side Redis sessions (`session:{session_id}`) with 7-day TTL
   - Session cookie (`infall_session`): `HttpOnly`, `SameSite=Lax`, `Path=/`
@@ -75,8 +79,10 @@ InFall provides a research paper feed pipeline: arXiv ingestion → AI summariza
 - System font stack, neutral grays, single accent color (`#2563eb`), light mode only
 - Pages & Components:
   - `/feed` — sort tabs (Hot, New), paper cards, pagination controls
-  - `/papers/[arxiv_id]` — paper detail view with original abstract, links to arXiv/PDF, and plain-language summary block
+  - `/papers/[arxiv_id]` — paper detail view with original abstract, links to arXiv/PDF, plain-language summary block, interactive `VoteButton`, and `CommentSection`
   - `Header` & `UserNav` — dynamic auth state displaying "Log in with GitHub" when unauthenticated, and `{username}` + "Log out" button with CSRF handling when logged in
+  - `VoteButton` — toggle upvote button with optimistic/confirmed state and auth redirect on anonymous click
+  - `CommentSection` — discussion thread with creation form, character counter, delete option for own comments, and login prompt for anonymous visitors
 
 ## Shared Packages
 

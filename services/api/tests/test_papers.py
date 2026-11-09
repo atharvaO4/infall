@@ -186,3 +186,60 @@ async def test_get_paper_not_found() -> None:
         assert "not found" in response.json()["detail"].lower()
     finally:
         app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_get_paper_authenticated_voted() -> None:
+    """Test retrieving paper details when authenticated user has voted."""
+    from infall_api.auth import create_session
+    from infall_api.redis_client import get_redis
+
+    class FakeRedis:
+        def __init__(self) -> None:
+            self.store: dict[str, str] = {}
+
+        async def get(self, key: str) -> str | None:
+            return self.store.get(key)
+
+        async def set(self, key: str, value: str, ex: int | None = None) -> None:
+            self.store[key] = value
+
+        async def delete(self, key: str) -> None:
+            self.store.pop(key, None)
+
+    fake_redis = FakeRedis()
+    session_id, _ = await create_session(fake_redis, user_id=42, username="alice")
+
+    mock_paper = make_mock_paper(id=1, arxiv_id="2401.12345v1")
+    mock_session = AsyncMock()
+
+    # 1. Paper query returns (paper, vote_count, comment_count)
+    row_result = MagicMock()
+    row_result.first.return_value = (mock_paper, 5, 2)
+
+    # 2. Vote check query returns existing vote (id=999,)
+    vote_check_result = MagicMock()
+    vote_check_result.first.return_value = (999,)
+
+    mock_session.execute.side_effect = [row_result, vote_check_result]
+
+    async def override_redis():
+        yield fake_redis
+
+    app.dependency_overrides[get_db] = lambda: mock_session
+    app.dependency_overrides[get_redis] = override_redis
+    try:
+        transport = ASGITransport(app=app)
+        async with AsyncClient(
+            transport=transport,
+            base_url="http://test",
+            cookies={"infall_session": session_id},
+        ) as client:
+            response = await client.get("/papers/2401.12345v1")
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["user_has_voted"] is True
+    finally:
+        app.dependency_overrides.clear()
+

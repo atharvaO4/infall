@@ -55,3 +55,39 @@ class CurrentUserResponse(BaseModel):
     id: int
     username: str
     logged_in: bool = True
+
+
+class VoteResponse(BaseModel):
+    """Response after toggling a vote."""
+
+    voted: bool
+    vote_count: int
+
+
+class CommentOut(BaseModel):
+    """Comment item for API responses."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    paper_id: int
+    user_id: int
+    username: str
+    parent_id: int | None = None
+    body: str
+    created_at: datetime
+    is_own: bool = False
+
+
+class CommentCreateRequest(BaseModel):
+    """Request body for creating a comment."""
+
+    body: str
+    parent_id: int | None = None
+
+
+class CommentsResponse(BaseModel):
+    """Response for listing comments on a paper."""
+
+    comments: list[CommentOut]
+    total: int

@@ -1,5 +1,55 @@
 # Progress Log
 
+## 2026-11-09 — Phase 3: Votes and Comments
+
+### What changed
+- **Backend API**:
+  - Implemented `POST /papers/{arxiv_id}/vote` in `services/api/src/infall_api/routes/votes.py` with upvote toggle logic, session auth, CSRF verification, and atomic count update.
+  - Implemented `GET /papers/{arxiv_id}/comments` in `services/api/src/infall_api/routes/comments.py` with pagination, username join, and `is_own` flag calculation.
+  - Implemented `POST /papers/{arxiv_id}/comments` with login and CSRF requirement, parent_id validation (for future nesting), and body length bounds (1–5000 characters).
+  - Implemented `DELETE /comments/{comment_id}` requiring login, CSRF, and user ownership validation (returns 403 on non-owner deletion, 204 on success).
+  - Updated `GET /papers` and `GET /papers/{arxiv_id}` in `services/api/src/infall_api/routes/papers.py` to calculate `user_has_voted` when visitor has an active session.
+  - Added `VoteResponse`, `CommentOut`, `CommentCreateRequest`, and `CommentsResponse` to `services/api/src/infall_api/schemas.py`.
+  - Registered `votes.router` and `comments.router` in `services/api/src/infall_api/main.py`.
+- **Frontend (web)**:
+  - Added `VoteResponse`, `CommentItem`, and `CommentsResponse` types to `web/lib/types.ts`.
+  - Added API client methods `toggleVote`, `fetchComments`, `createComment`, and `deleteComment` to `web/lib/api.ts` with CSRF header injection.
+  - Created client component `web/components/VoteButton.tsx` with upvote toggle, vote count display, focus states, and redirect to GitHub login when unauthenticated.
+  - Created client component `web/components/CommentSection.tsx` with flat comment list, date formatting, plain text rendering (no HTML injection), comment creation form, character counter, delete button on own comments, and login prompt for anonymous visitors.
+  - Integrated `VoteButton` and `CommentSection` into `web/app/papers/[arxiv_id]/page.tsx`.
+- **Tests & Quality**:
+  - Added unit test suites `services/api/tests/test_votes.py` (5 tests) and `services/api/tests/test_comments.py` (8 tests) covering auth, CSRF, validation, and error states.
+  - Added unit tests in `services/api/tests/test_papers.py` verifying `user_has_voted` behavior.
+  - Added integration tests `test_votes_toggle_real_db` and `test_comments_lifecycle_real_db` in `services/api/tests/test_integration.py` against real Postgres and Redis.
+
+### Files touched
+- `services/api/src/infall_api/schemas.py`
+- `services/api/src/infall_api/routes/votes.py`
+- `services/api/src/infall_api/routes/comments.py`
+- `services/api/src/infall_api/routes/papers.py`
+- `services/api/src/infall_api/routes/__init__.py`
+- `services/api/src/infall_api/main.py`
+- `services/api/tests/test_votes.py`
+- `services/api/tests/test_comments.py`
+- `services/api/tests/test_papers.py`
+- `services/api/tests/test_integration.py`
+- `web/lib/types.ts`
+- `web/lib/api.ts`
+- `web/components/VoteButton.tsx`
+- `web/components/CommentSection.tsx`
+- `web/app/papers/[arxiv_id]/page.tsx`
+- `AGENTS.md`
+- `docs/ARCHITECTURE.md`
+- `docs/PROGRESS.md`
+
+### Verification
+- `make lint`: All Python services pass `ruff check` and `mypy --strict`; web passes `next lint` and `tsc --noEmit`. — verified
+- `make test-unit`: All 49 unit tests pass with zero network/Docker dependencies. — verified
+- `make test-integration`: All 14 integration tests pass (5 ingestion, 3 processing, 6 api) against real PostgreSQL, Redis, and LocalStack. — verified
+- `make build-web`: Next.js production build succeeds with clean route compilation and zero type errors. — verified
+
+---
+
 ## 2026-11-07 — Phase 2: Auth (GitHub OAuth, Redis sessions, login/logout, /me)
 
 ### What changed
