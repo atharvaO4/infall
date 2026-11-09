@@ -91,3 +91,14 @@ class CommentsResponse(BaseModel):
 
     comments: list[CommentOut]
     total: int
+
+
+class SummarizeResponse(BaseModel):
+    """Response returned when on-demand summarization is requested or checked."""
+
+    arxiv_id: str
+    summary_status: str
+    hook: str | None = None
+    summary: str | None = None
+    message: str
+

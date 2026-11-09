@@ -53,5 +53,5 @@ infall/
 - [x] Phase 1 — Read-only site (fix issues, GET /papers, web skeleton)
 - [x] Phase 2 — Auth (GitHub OAuth, sessions, login/logout)
 - [x] Phase 3 — Votes and comments
-- [ ] Phase 4 — Summaries (hybrid flow, worker, featured job, UI)
+- [x] Phase 4 — Summaries (hybrid flow, worker, featured job, UI)
 - [ ] Phase 5 — Hardening and handoff

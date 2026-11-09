@@ -48,9 +48,14 @@ InFall provides a research paper feed pipeline: arXiv ingestion → AI summariza
 
 ### Processing (`services/processing`)
 - Consumes `paper.discovered` events from SQS
+- Consumes `summarize.requested` events from SQS to process on-demand and featured paper requests
+- Queries paper metadata from Postgres, generates hook and summary using `LLMAdapter`, and updates `papers` table (`hook`, `summary`, `summary_status = 'ready'/'failed'`, `summary_model`, `summarized_at`)
+- Featured job CLI (`infall_processing.featured` / `make featured`): selects top N unsummarized papers, marks them as featured & pending, and publishes `summarize.requested` events
 - Isolates LLM interactions behind provider-neutral adapter (`llm_adapter.py`) per ADR 0002
 - Neutral environment variables: `LLM_API_KEY`, `LLM_MODEL`, `LLM_DAILY_CAP`, `LLM_BASE_URL`
-- Entry point: `python -m infall_processing.main`
+- Entry points:
+  - `python -m infall_processing.main` (or `make worker`)
+  - `python -m infall_processing.featured` (or `make featured`)
 
 ### API (`services/api`)
 - FastAPI application on port 8000
@@ -66,6 +71,7 @@ InFall provides a research paper feed pipeline: arXiv ingestion → AI summariza
   - `GET /papers/{arxiv_id}/comments` → lists flat comments for paper; flags comments authored by the current user (`is_own`)
   - `POST /papers/{arxiv_id}/comments` → creates new comment on paper; requires login + CSRF token
   - `DELETE /comments/{comment_id}` → deletes comment owned by current user; requires login + CSRF token
+  - `POST /papers/{arxiv_id}/summarize` → requests on-demand summarization; requires login + CSRF token; atomic conditional claim prevents duplicate runs; per-user 24h rate limiting (default 10 requests); publishes `summarize.requested` event
 - Authentication & Sessions:
   - Server-side Redis sessions (`session:{session_id}`) with 7-day TTL
   - Session cookie (`infall_session`): `HttpOnly`, `SameSite=Lax`, `Path=/`
@@ -78,8 +84,9 @@ InFall provides a research paper feed pipeline: arXiv ingestion → AI summariza
 - Design tokens defined as CSS custom properties in `web/styles/tokens.css` per ADR 0003 and Rule 14
 - System font stack, neutral grays, single accent color (`#2563eb`), light mode only
 - Pages & Components:
-  - `/feed` — sort tabs (Hot, New), paper cards, pagination controls
-  - `/papers/[arxiv_id]` — paper detail view with original abstract, links to arXiv/PDF, plain-language summary block, interactive `VoteButton`, and `CommentSection`
+  - `/feed` — sort tabs (Hot, New), paper cards with vote/comment counts and featured badge, pagination controls
+  - `/papers/[arxiv_id]` — paper detail view with original abstract, links to arXiv/PDF, interactive `VoteButton`, `CommentSection`, and dynamic `SummarySection`
+  - `SummarySection` — client component displaying AI summary when ready, on-demand "Summarize Paper" button when none, "Summarizing..." with 3s auto-polling when pending, and retry button when failed
   - `Header` & `UserNav` — dynamic auth state displaying "Log in with GitHub" when unauthenticated, and `{username}` + "Log out" button with CSRF handling when logged in
   - `VoteButton` — toggle upvote button with optimistic/confirmed state and auth redirect on anonymous click
   - `CommentSection` — discussion thread with creation form, character counter, delete option for own comments, and login prompt for anonymous visitors
@@ -87,7 +94,9 @@ InFall provides a research paper feed pipeline: arXiv ingestion → AI summariza
 ## Shared Packages
 
 ### `packages/shared-python`
-- `PaperDiscoveredEvent` — Pydantic model (versioned, frozen)
+- `PaperDiscoveredEvent` — Pydantic model for ingestion event (versioned, frozen)
+- `SummarizeRequestedEvent` — Pydantic model for summarization request event (versioned, frozen)
+- `event_bus` — SNS/SQS event publishing, queue creation, policy configuration, and message consumption
 - `event_bus` — SNS/SQS setup, publish, consume helpers
 
 ## Database

@@ -1,4 +1,4 @@
-.PHONY: lint format test test-unit test-integration up down migrate ingest dev dev-api dev-web build-web help
+.PHONY: lint format test test-unit test-integration up down migrate ingest featured worker dev dev-api dev-web build-web help
 
 # Default target
 help:
@@ -13,6 +13,8 @@ help:
 	@echo "  down             - Stop docker-compose services"
 	@echo "  migrate          - Run database migrations"
 	@echo "  ingest           - Run arXiv ingestion service locally (requires 'make up')"
+	@echo "  featured         - Run featured papers job to queue top unsummarized papers"
+	@echo "  worker           - Run processing worker to consume summarization queue"
 	@echo "  dev-api          - Run FastAPI backend service on http://localhost:8000"
 	@echo "  dev-web          - Run Next.js web frontend on http://localhost:3000"
 	@echo "  dev              - Start docker services, API, and Web frontend concurrently"
@@ -58,7 +60,7 @@ test-integration: up
 	@echo "--- Event bus smoke test (publish -> consume) ---"
 	cd services/processing && AWS_ENDPOINT_URL=http://localhost:4566 uv run pytest tests/test_integration.py -v -m integration
 	@echo "--- API DB integration tests ---"
-	cd services/api && uv run pytest tests/test_integration.py -v -m integration
+	cd services/api && AWS_ENDPOINT_URL=http://localhost:4566 uv run pytest tests/test_integration.py -v -m integration
 	@echo "=== All integration tests passed ==="
 
 build-web:
@@ -85,6 +87,24 @@ ingest: up
 	AWS_SECRET_ACCESS_KEY=test \
 	AWS_DEFAULT_REGION=us-east-1 \
 	uv run python -m infall_ingestion.main
+
+featured: up
+	@echo "=== Running featured papers job ==="
+	cd services/processing && \
+	AWS_ENDPOINT_URL=http://localhost:4566 \
+	AWS_ACCESS_KEY_ID=test \
+	AWS_SECRET_ACCESS_KEY=test \
+	AWS_DEFAULT_REGION=us-east-1 \
+	uv run python -m infall_processing.featured $(ARGS)
+
+worker: up
+	@echo "=== Running paper processing worker ==="
+	cd services/processing && \
+	AWS_ENDPOINT_URL=http://localhost:4566 \
+	AWS_ACCESS_KEY_ID=test \
+	AWS_SECRET_ACCESS_KEY=test \
+	AWS_DEFAULT_REGION=us-east-1 \
+	uv run python -m infall_processing.main
 
 dev-api: up
 	@echo "=== Starting API server on http://localhost:8000 ==="

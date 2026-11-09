@@ -45,6 +45,12 @@ make dev-web  # Next.js web frontend on http://localhost:3000
 
 # Run ingestion (fetches papers from arXiv, stores in DB, publishes events)
 make ingest
+
+# Run featured papers job (marks newest unsummarized papers as featured and queues for summarization)
+make featured
+
+# Run paper processing worker (consumes summarize.requested queue, generates LLM summaries, updates DB)
+make worker
 ```
 
 ## Testing & Quality Gates

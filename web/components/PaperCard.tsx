@@ -30,6 +30,12 @@ export function PaperCard({ paper }: PaperCardProps) {
           )}
 
           <div className="mt-2 text-xs text-gray-500 flex flex-wrap items-center gap-x-2 gap-y-1">
+            {paper.is_featured && (
+              <>
+                <span className="font-semibold text-accent">Featured</span>
+                <span>•</span>
+              </>
+            )}
             <span>{paper.authors.slice(0, 3).join(", ")}{paper.authors.length > 3 ? " et al." : ""}</span>
             <span>•</span>
             <span className="font-mono text-gray-600">{paper.arxiv_id}</span>

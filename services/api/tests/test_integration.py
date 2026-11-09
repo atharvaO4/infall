@@ -352,4 +352,103 @@ async def test_comments_lifecycle_real_db(real_redis: Any, direct_db: AsyncSessi
         assert all(c["id"] != comment_id for c in comments_after)
 
 
+@pytest.mark.asyncio
+async def test_summarize_lifecycle_real_db(
+    direct_db: AsyncSession,
+    real_redis: Any,
+) -> None:
+    """Test on-demand summarization claiming, event publication, and caching against real DB/Redis/LocalStack."""
+    import os
+    import uuid
+    from datetime import datetime, timezone
+    from shared_python.event_bus import consume_summarize_requested, setup_event_bus
+    from infall_api.auth import create_session
+    from infall_api.models import Paper, User
+
+    os.environ.setdefault("AWS_ENDPOINT_URL", "http://localhost:4566")
+    setup_event_bus()
+
+    # 1. Setup paper in real DB
+    arxiv_id = f"test.summ.{uuid.uuid4().hex[:8]}"
+    paper = Paper(
+        arxiv_id=arxiv_id,
+        title="Integration Test Paper for Summarization",
+        authors=["Alice Test"],
+        abstract="This paper explores on-demand summarization.",
+        categories=["cs.AI"],
+        submitted_date=datetime.now(timezone.utc),
+        pdf_url=f"https://arxiv.org/pdf/{arxiv_id}.pdf",
+        summary_status="none",
+    )
+    direct_db.add(paper)
+
+    # Setup user
+    unique_sub = f"user_{uuid.uuid4().hex[:12]}"
+    user = User(
+        oauth_provider="github",
+        oauth_subject=unique_sub,
+        username="summarizer_test",
+    )
+    direct_db.add(user)
+    await direct_db.commit()
+    await direct_db.refresh(paper)
+    await direct_db.refresh(user)
+
+    # Create session in Redis
+    session_id, csrf_token = await create_session(
+        real_redis, user_id=user.id, username=user.username
+    )
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(
+        transport=transport,
+        base_url="http://test",
+        cookies={"infall_session": session_id},
+    ) as client:
+        # 2. First request: wins claim, status becomes pending
+        req1 = await client.post(
+            f"/papers/{arxiv_id}/summarize",
+            headers={"X-CSRF-Token": csrf_token},
+        )
+        assert req1.status_code == 200
+        data1 = req1.json()
+        assert data1["summary_status"] == "pending"
+        assert data1["message"] == "Summarization requested"
+
+        # Verify event was published to LocalStack queue
+        events = consume_summarize_requested(max_messages=10, wait_time=2)
+        matching = [e for e in events if e.arxiv_id == arxiv_id]
+        assert len(matching) == 1
+        assert matching[0].user_id == user.id
+
+        # 3. Second request: losing claim, already in progress
+        req2 = await client.post(
+            f"/papers/{arxiv_id}/summarize",
+            headers={"X-CSRF-Token": csrf_token},
+        )
+        assert req2.status_code == 200
+        data2 = req2.json()
+        assert data2["summary_status"] == "pending"
+        assert data2["message"] == "Summarization is already in progress"
+
+        # 4. Simulate worker completing summarization
+        paper.summary_status = "ready"
+        paper.hook = "Novel discovery in AI"
+        paper.summary = "This is the generated 2-sentence summary."
+        paper.summary_model = "test-model"
+        paper.summary_prompt_version = 1
+        await direct_db.commit()
+
+        # 5. Third request: returns cached ready summary
+        req3 = await client.post(
+            f"/papers/{arxiv_id}/summarize",
+            headers={"X-CSRF-Token": csrf_token},
+        )
+        assert req3.status_code == 200
+        data3 = req3.json()
+        assert data3["summary_status"] == "ready"
+        assert data3["hook"] == "Novel discovery in AI"
+        assert data3["summary"] == "This is the generated 2-sentence summary."
+
+
 

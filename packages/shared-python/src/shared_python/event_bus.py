@@ -9,12 +9,16 @@ import boto3
 from botocore.exceptions import ClientError
 
 from shared_python.events.paper import PaperDiscoveredEvent
+from shared_python.events.summarize import SummarizeRequestedEvent
 
 logger = logging.getLogger(__name__)
 
-# Event bus constants - shared between ingestion and processing
+# Event bus constants - shared between ingestion, api, and processing
 PAPER_DISCOVERED_TOPIC = "paper-discovered"
 PAPER_DISCOVERED_QUEUE = "paper-discovered-queue"
+
+SUMMARIZE_REQUESTED_TOPIC = "summarize-requested"
+SUMMARIZE_REQUESTED_QUEUE = "summarize-requested-queue"
 
 # Default LocalStack endpoint for local development
 DEFAULT_LOCALSTACK_ENDPOINT = "http://localstack:4566"
@@ -51,32 +55,21 @@ def get_sqs_client() -> Any:
     return boto3.client("sqs", **get_boto3_client_kwargs())
 
 
-def setup_event_bus() -> None:
-    """Create SNS topic, SQS queue, and subscription idempotently.
-
-    This is safe to call concurrently from multiple services because:
-    - SNS CreateTopic is idempotent (returns existing topic ARN if topic exists)
-    - SQS CreateQueue is idempotent (returns existing queue URL if queue exists)
-    - SNS Subscribe is idempotent for the same endpoint/protocol combination
-
-    No local check-then-create race condition - relies entirely on AWS API idempotency.
-    """
-    sns = get_sns_client()
-    sqs = get_sqs_client()
-
-    # Create SNS topic (idempotent)
-    topic_response = sns.create_topic(Name=PAPER_DISCOVERED_TOPIC)
+def _setup_topic_and_queue(sns: Any, sqs: Any, topic_name: str, queue_name: str) -> None:
+    """Helper to set up an SNS topic, SQS queue, and subscription idempotently."""
+    # Create SNS topic
+    topic_response = sns.create_topic(Name=topic_name)
     topic_arn = topic_response["TopicArn"]
 
-    # Create SQS queue (idempotent)
-    queue_response = sqs.create_queue(QueueName=PAPER_DISCOVERED_QUEUE)
+    # Create SQS queue
+    queue_response = sqs.create_queue(QueueName=queue_name)
     queue_url = queue_response["QueueUrl"]
 
     # Get queue ARN for subscription
     queue_attrs = sqs.get_queue_attributes(QueueUrl=queue_url, AttributeNames=["QueueArn"])
     queue_arn = queue_attrs["Attributes"]["QueueArn"]
 
-    # Subscribe queue to topic (idempotent for same endpoint/protocol)
+    # Subscribe queue to topic
     try:
         sns.subscribe(
             TopicArn=topic_arn,
@@ -100,8 +93,21 @@ def setup_event_bus() -> None:
             }
         ],
     }
-
     sqs.set_queue_attributes(QueueUrl=queue_url, Attributes={"Policy": json.dumps(policy)})
+
+
+def setup_event_bus() -> None:
+    """Create SNS topics, SQS queues, and subscriptions idempotently.
+
+    Sets up:
+    - paper-discovered topic & queue
+    - summarize-requested topic & queue
+    """
+    sns = get_sns_client()
+    sqs = get_sqs_client()
+
+    _setup_topic_and_queue(sns, sqs, PAPER_DISCOVERED_TOPIC, PAPER_DISCOVERED_QUEUE)
+    _setup_topic_and_queue(sns, sqs, SUMMARIZE_REQUESTED_TOPIC, SUMMARIZE_REQUESTED_QUEUE)
 
 
 def publish_paper_discovered(event: PaperDiscoveredEvent) -> None:
@@ -155,3 +161,91 @@ def consume_paper_discovered(
             logger.error(f"Failed to parse message: {e}")
 
     return events
+
+
+def publish_summarize_requested(event: SummarizeRequestedEvent) -> None:
+    """Publish a SummarizeRequestedEvent to the SNS topic.
+
+    Args:
+        event: The SummarizeRequestedEvent to publish
+    """
+    sns = get_sns_client()
+    sns.publish(
+        TopicArn=f"arn:aws:sns:us-east-1:000000000000:{SUMMARIZE_REQUESTED_TOPIC}",
+        Message=event.model_dump_json(),
+        MessageAttributes={
+            "event_type": {"DataType": "String", "StringValue": "summarize.requested"},
+            "event_version": {"DataType": "Number", "StringValue": str(event.event_version)},
+        },
+    )
+
+
+def consume_summarize_requested(
+    max_messages: int = 10, wait_time: int = 20
+) -> list[SummarizeRequestedEvent]:
+    """Consume SummarizeRequestedEvent messages from the SQS queue.
+
+    Args:
+        max_messages: Maximum number of messages to receive (1-10)
+        wait_time: Long polling wait time in seconds (0-20)
+
+    Returns:
+        List of SummarizeRequestedEvent objects
+    """
+    sqs = get_sqs_client()
+    queue_url = sqs.get_queue_url(QueueName=SUMMARIZE_REQUESTED_QUEUE)["QueueUrl"]
+
+    response = sqs.receive_message(
+        QueueUrl=queue_url,
+        MaxNumberOfMessages=max_messages,
+        WaitTimeSeconds=wait_time,
+        MessageAttributeNames=["All"],
+    )
+
+    events: list[SummarizeRequestedEvent] = []
+    for message in response.get("Messages", []):
+        try:
+            event = SummarizeRequestedEvent.model_validate_json(message["Body"])
+            events.append(event)
+            sqs.delete_message(QueueUrl=queue_url, ReceiptHandle=message["ReceiptHandle"])
+        except Exception as e:
+            logger.error(f"Failed to parse summarize message: {e}")
+
+    return events
+
+
+def consume_raw_summarize_messages(
+    max_messages: int = 10, wait_time: int = 20
+) -> list[tuple[SummarizeRequestedEvent, str, str]]:
+    """Consume raw SummarizeRequestedEvent messages with receipt handles for manual ack.
+
+    Returns:
+        List of tuples: (event, receipt_handle, queue_url)
+    """
+    sqs = get_sqs_client()
+    queue_url: str = sqs.get_queue_url(QueueName=SUMMARIZE_REQUESTED_QUEUE)["QueueUrl"]
+
+    response = sqs.receive_message(
+        QueueUrl=queue_url,
+        MaxNumberOfMessages=max_messages,
+        WaitTimeSeconds=wait_time,
+        MessageAttributeNames=["All"],
+    )
+
+    messages: list[tuple[SummarizeRequestedEvent, str, str]] = []
+    for message in response.get("Messages", []):
+        try:
+            event = SummarizeRequestedEvent.model_validate_json(message["Body"])
+            receipt_handle: str = message["ReceiptHandle"]
+            messages.append((event, receipt_handle, queue_url))
+        except Exception as e:
+            logger.error(f"Failed to parse raw summarize message: {e}")
+
+    return messages
+
+
+def delete_event_message(queue_url: str, receipt_handle: str) -> None:
+    """Delete a processed message from an SQS queue."""
+    sqs = get_sqs_client()
+    sqs.delete_message(QueueUrl=queue_url, ReceiptHandle=receipt_handle)
+

@@ -1,5 +1,94 @@
 # Progress Log
 
+## 2026-11-09 — Phase 4: Summaries (Hybrid Flow, Worker, Featured Job, UI)
+
+### What changed
+- **Event Schemas & Event Bus (`packages/shared-python`)**:
+  - Created versioned `SummarizeRequestedEvent` schema (`arxiv_id`, `user_id`, `is_featured`, `event_version=1`).
+  - Added `SUMMARIZE_REQUESTED_TOPIC` and `SUMMARIZE_REQUESTED_QUEUE` to `shared_python.event_bus`.
+  - Updated `setup_event_bus()` to configure both `paper-discovered` and `summarize-requested` topics, SQS queues, and SNS-to-SQS raw message delivery subscriptions idempotently.
+  - Implemented `publish_summarize_requested`, `consume_summarize_requested`, `consume_raw_summarize_messages`, and `delete_event_message`.
+- **Backend API (`services/api`)**:
+  - Implemented `POST /papers/{arxiv_id}/summarize` in `services/api/src/infall_api/routes/summarize.py` with:
+    - User authentication and CSRF token enforcement (`require_csrf`).
+    - 24-hour per-user daily request rate limit (default 10) checked against `summarize_requests` table (HTTP 429).
+    - Cache hit return: immediately returns cached hook/summary if status is already `ready` without LLM/event overhead.
+    - Atomic conditional claim via single SQL `UPDATE` setting `summary_status = 'pending'` where status is `none`, `failed`, or stale `pending` (>15 minutes).
+    - Event bus publication of `SummarizeRequestedEvent` only when winning the claim.
+    - Graceful non-blocking return when paper is already pending.
+  - Registered `summarize.router` in `services/api/src/infall_api/main.py`.
+- **Processing Service & Worker (`services/processing`)**:
+  - Implemented provider-neutral `LLMAdapter` in `infall_processing.llm_adapter` per ADR 0002 using `httpx.AsyncClient` with model parsing, token budgeting (1000 tokens for reasoning models), exponential backoff retries on rate limits, and rate-interval spacing.
+  - Resolved model identifier and live model discovery (`openai/gpt-oss-120b`).
+  - Implemented `infall_processing.database` with SQLAlchemy 2.0 async session and typed ORM queries for paper retrieval, success updates, failure updates, and featured paper querying.
+  - Implemented `ProcessingService` in `infall_processing.main` polling `summarize.requested` queue, fetching paper title/abstract from PostgreSQL, generating summary via `LLMAdapter`, updating paper in DB with `hook`, `summary`, `summary_status = 'ready'`, `summary_model`, `summarized_at`, and acknowledging SQS messages.
+  - Implemented featured papers CLI job `infall_processing.featured` (`make featured`): selects top N unsummarized papers, sets `is_featured = True` and `summary_status = 'pending'`, and publishes `summarize.requested` events.
+  - Added `featured` and `worker` targets to root `Makefile`.
+  - Added entry-point `load_dotenv(find_dotenv(), override=False)` to CLI scripts.
+- **Frontend Web (`web/`)**:
+  - Added `SummarizeResponse` interface to `web/lib/types.ts`.
+  - Added `requestSummarize` method to `web/lib/api.ts` with CSRF token injection and error handling.
+  - Created client component `web/components/SummarySection.tsx`:
+    - Displays AI hook, summary, and model tag when status is `ready`.
+    - Displays "Summarize Paper" button with login redirect and daily limit error states when status is `none`.
+    - Displays "Summarizing paper with AI..." with automatic 3-second polling interval against `GET /papers/{arxiv_id}` when status is `pending`.
+    - Displays error alert and "Retry Summarization" button when status is `failed`.
+  - Integrated `SummarySection` into `web/app/papers/[arxiv_id]/page.tsx`.
+  - Updated `web/components/PaperCard.tsx` to display a subtle `Featured` badge for featured papers.
+- **Testing & Verification**:
+  - Added unit tests in `packages/shared-python/tests/test_summarize_events.py` (2 tests).
+  - Added unit tests in `services/api/tests/test_summarize.py` (7 tests: unauthenticated, missing CSRF, 429 rate limit, 404 not found, cached ready, claim win with event, claim lose).
+  - Added unit tests in `services/processing/tests/test_llm_adapter.py` (8 tests: unconfigured, parse formats, mocked success, 429 retry).
+  - Added unit tests in `services/processing/tests/test_processing.py` (8 tests: import, custom interval, paper not found, already ready, worker success, worker failure).
+  - Added unit tests in `services/processing/tests/test_featured.py` (2 tests: empty, batch queuing).
+  - Added integration test `test_summarize_lifecycle_real_db` in `services/api/tests/test_integration.py` verifying real PostgreSQL atomic claiming, LocalStack SQS event delivery, duplicate claim blocking, and cached summary retrieval.
+  - Confirmed real end-to-end LLM summarization generated and stored in PostgreSQL database for paper `2610.06851v1` (`hook`, `summary`, `summary_status=ready`, `summary_model=openai/gpt-oss-120b`).
+
+### Files touched
+- `packages/shared-python/src/shared_python/events/summarize.py`
+- `packages/shared-python/src/shared_python/events/__init__.py`
+- `packages/shared-python/src/shared_python/event_bus.py`
+- `packages/shared-python/tests/test_summarize_events.py`
+- `services/api/src/infall_api/schemas.py`
+- `services/api/src/infall_api/routes/summarize.py`
+- `services/api/src/infall_api/routes/__init__.py`
+- `services/api/src/infall_api/main.py`
+- `services/api/tests/test_summarize.py`
+- `services/api/tests/test_integration.py`
+- `services/processing/pyproject.toml`
+- `services/processing/src/infall_processing/llm_adapter.py`
+- `services/processing/src/infall_processing/database.py`
+- `services/processing/src/infall_processing/main.py`
+- `services/processing/src/infall_processing/featured.py`
+- `services/processing/tests/test_llm_adapter.py`
+- `services/processing/tests/test_processing.py`
+- `services/processing/tests/test_featured.py`
+- `web/lib/types.ts`
+- `web/lib/api.ts`
+- `web/components/SummarySection.tsx`
+- `web/components/PaperCard.tsx`
+- `web/app/papers/[arxiv_id]/page.tsx`
+- `Makefile`
+- `AGENTS.md`
+- `docs/ARCHITECTURE.md`
+- `docs/RUNBOOK.md`
+- `docs/PROGRESS.md`
+
+### Verification
+- `make lint`: All 4 Python components pass `ruff check` and `mypy --strict`; Next.js web frontend passes `next lint` and `tsc --noEmit`. — verified
+- `make test-unit`: All 66 unit tests pass across all packages and services with zero network/Docker dependencies. — verified
+- `make test-integration`: All 15 integration tests pass (5 ingestion, 3 processing, 7 api) against real PostgreSQL, Redis, and LocalStack. — verified
+- `make build-web`: Next.js production build succeeds with clean route compilation and zero type errors. — verified
+- `make featured`: Successfully queried unsummarized papers from PostgreSQL, claimed them, and published 5 events to `summarize-requested-queue`. — verified
+- Real end-to-end LLM processing verified in database:
+  - Arxiv ID: `2610.06851v1`
+  - Status: `ready`
+  - Model: `openai/gpt-oss-120b`
+  - Hook: `"A single token cue can turn a base LLM into a reasoning powerhouse, rivaling RL‑trained models."`
+  - Summary: `"The paper shows that specific starting‑token cues, learned from the training corpus, dramatically steer a base model’s downstream reasoning, boosting math and coding accuracy to levels comparable with reinforcement‑learning fine‑tuning..."` — verified
+
+---
+
 ## 2026-11-09 — Phase 3: Votes and Comments
 
 ### What changed

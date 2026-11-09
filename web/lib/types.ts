@@ -62,3 +62,11 @@ export interface CommentsResponse {
   comments: CommentItem[];
   total: number;
 }
+
+export interface SummarizeResponse {
+  arxiv_id: string;
+  summary_status: "none" | "pending" | "ready" | "failed";
+  hook: string | null;
+  summary: string | null;
+  message: string | null;
+}

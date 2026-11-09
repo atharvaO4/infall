@@ -3,6 +3,7 @@ import type {
   CommentsResponse,
   PaperDetail,
   PaperListResponse,
+  SummarizeResponse,
   User,
   VoteResponse,
 } from "./types";
@@ -183,6 +184,36 @@ export async function deleteComment(commentId: number): Promise<boolean> {
   }
 
   return true;
+}
+
+export async function requestSummarize(arxivId: string): Promise<SummarizeResponse> {
+  const csrfToken = getCsrfToken();
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  if (csrfToken) {
+    headers["X-CSRF-Token"] = csrfToken;
+  }
+
+  const res = await fetch(`${API_BASE_URL}/papers/${encodeURIComponent(arxivId)}/summarize`, {
+    method: "POST",
+    credentials: "include",
+    headers,
+  });
+
+  if (!res.ok) {
+    if (res.status === 401) {
+      throw new Error("unauthorized");
+    }
+    if (res.status === 429) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.detail || "Daily summarization limit reached");
+    }
+    const errData = await res.json().catch(() => ({}));
+    throw new Error(errData.detail || "Failed to request summarization");
+  }
+
+  return res.json();
 }
 
 

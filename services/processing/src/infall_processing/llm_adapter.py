@@ -4,10 +4,14 @@ Per ADR 0002, this is the SINGLE module where vendor-specific imports and calls
 are permitted. The rest of the application interacts only with this neutral interface.
 """
 
+import asyncio
 import logging
 import os
 import time
 from dataclasses import dataclass
+from typing import Any
+
+import httpx
 
 logger = logging.getLogger(__name__)
 
@@ -47,9 +51,21 @@ class LLMAdapter:
         base_url: str | None = None,
         min_interval: float = DEFAULT_MIN_REQUEST_INTERVAL,
     ) -> None:
-        self.api_key = api_key or os.environ.get(LLM_API_KEY_ENV, "")
-        self.model = model or os.environ.get(LLM_MODEL_ENV, "")
-        self.base_url = base_url or os.environ.get(LLM_BASE_URL_ENV)
+        self.api_key = (
+            api_key
+            if api_key is not None
+            else os.environ.get(LLM_API_KEY_ENV, "") or os.environ.get("GROQ_API_KEY", "")
+        )
+        self.model = (
+            model
+            if model is not None
+            else os.environ.get(LLM_MODEL_ENV, "") or os.environ.get("GROQ_MODEL", "")
+        )
+        self.base_url = (
+            base_url
+            if base_url is not None
+            else os.environ.get(LLM_BASE_URL_ENV)
+        )
         self.min_interval = min_interval
         self._last_request_time = 0.0
 
@@ -57,13 +73,6 @@ class LLMAdapter:
     def is_configured(self) -> bool:
         """Check if the adapter has the required credentials and model configured."""
         return bool(self.api_key and self.model)
-
-    def _rate_limit_sync(self) -> None:
-        """Enforce rate limiting interval synchronously if needed."""
-        elapsed = time.monotonic() - self._last_request_time
-        if elapsed < self.min_interval:
-            time.sleep(self.min_interval - elapsed)
-        self._last_request_time = time.monotonic()
 
     def parse_response(self, text: str) -> tuple[str | None, str | None]:
         """Parse structured response text into (hook, summary).
@@ -111,11 +120,126 @@ class LLMAdapter:
                 error=f"{LLM_API_KEY_ENV} and {LLM_MODEL_ENV} must be configured",
             )
 
-        # In Phase 4, the active provider's client will be invoked here.
-        # For now, return unconfigured/placeholder result until credentials provided.
+        endpoint = (self.base_url or "https://api.groq.com/openai/v1").rstrip("/") + "/chat/completions"
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+        }
+        payload: dict[str, Any] = {
+            "model": self.model,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": (
+                        "You are an expert research paper summarizer. Summarize the following paper.\n"
+                        "You must respond in exactly this format, with no preamble and no other text:\n"
+                        "HOOK: <one single punchy sentence explaining why this paper is interesting or important, under 120 chars>\n"
+                        "SUMMARY: <a clear 2-3 sentence overview of the problem, the core approach, and key result>"
+                    ),
+                },
+                {
+                    "role": "user",
+                    "content": f"Title: {title}\n\nAbstract: {abstract}",
+                },
+            ],
+            "temperature": 0.2,
+            "max_tokens": 1000,
+        }
+
+        # Rate-limiting: ensure minimum interval between requests
+        elapsed = time.monotonic() - self._last_request_time
+        if elapsed < self.min_interval:
+            await asyncio.sleep(self.min_interval - elapsed)
+        self._last_request_time = time.monotonic()
+
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            for attempt in range(max_retries):
+                try:
+                    response = await client.post(endpoint, headers=headers, json=payload)
+                    if response.status_code == 200:
+                        data = response.json()
+                        choices = data.get("choices", [])
+                        if not choices:
+                            return SummaryResult(
+                                hook=None,
+                                summary=None,
+                                success=False,
+                                model=self.model,
+                                prompt_version=1,
+                                error="No choices returned from LLM provider",
+                            )
+                        content = choices[0].get("message", {}).get("content", "")
+                        hook, summary = self.parse_response(content)
+                        if hook and summary:
+                            return SummaryResult(
+                                hook=hook,
+                                summary=summary,
+                                success=True,
+                                model=self.model,
+                                prompt_version=1,
+                            )
+                        else:
+                            return SummaryResult(
+                                hook=hook,
+                                summary=summary,
+                                success=False,
+                                model=self.model,
+                                prompt_version=1,
+                                error="Failed to parse hook and summary from model output",
+                            )
+                    elif response.status_code in (429, 500, 502, 503, 504):
+                        logger.warning(
+                            f"LLM API returned {response.status_code}, attempt {attempt + 1}/{max_retries}"
+                        )
+                        if attempt < max_retries - 1:
+                            await asyncio.sleep(2**attempt)
+                            continue
+                        return SummaryResult(
+                            hook=None,
+                            summary=None,
+                            success=False,
+                            model=self.model,
+                            prompt_version=1,
+                            error=f"LLM API error {response.status_code}: {response.text[:200]}",
+                        )
+                    else:
+                        return SummaryResult(
+                            hook=None,
+                            summary=None,
+                            success=False,
+                            model=self.model,
+                            prompt_version=1,
+                            error=f"LLM API client error {response.status_code}: {response.text[:200]}",
+                        )
+                except (httpx.TimeoutException, httpx.NetworkError) as e:
+                    logger.warning(f"LLM request error on attempt {attempt + 1}: {e}")
+                    if attempt < max_retries - 1:
+                        await asyncio.sleep(2**attempt)
+                        continue
+                    return SummaryResult(
+                        hook=None,
+                        summary=None,
+                        success=False,
+                        model=self.model,
+                        prompt_version=1,
+                        error=f"Network error communicating with LLM provider: {e}",
+                    )
+                except Exception as e:  # noqa: BLE001
+                    logger.error(f"Unexpected error in LLMAdapter.summarize: {e}")
+                    return SummaryResult(
+                        hook=None,
+                        summary=None,
+                        success=False,
+                        model=self.model,
+                        prompt_version=1,
+                        error=f"Unexpected error: {e}",
+                    )
+
         return SummaryResult(
             hook=None,
             summary=None,
             success=False,
-            error="LLM provider implementation active in Phase 4",
+            model=self.model,
+            prompt_version=1,
+            error="Exhausted all retries without response",
         )

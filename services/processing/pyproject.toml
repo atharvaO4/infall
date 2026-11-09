@@ -11,6 +11,8 @@ dependencies = [
     "shared-python",
     "asyncpg>=0.31.0",
     "sqlalchemy>=2.0.54",
+    "httpx>=0.27.0",
+    "python-dotenv>=1.0.0",
 ]
 
 [project.scripts]

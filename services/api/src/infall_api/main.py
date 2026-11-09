@@ -7,7 +7,7 @@ from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from infall_api.auth import AuthenticatedUser, get_current_user
-from infall_api.routes import auth, comments, papers, votes
+from infall_api.routes import auth, comments, papers, summarize, votes
 from infall_api.schemas import CurrentUserResponse
 
 app = FastAPI(title="InFall API")
@@ -29,6 +29,7 @@ app.include_router(papers.router)
 app.include_router(auth.router)
 app.include_router(votes.router)
 app.include_router(comments.router)
+app.include_router(summarize.router)
 
 
 @app.get("/me", response_model=CurrentUserResponse)
