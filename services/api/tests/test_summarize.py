@@ -303,3 +303,57 @@ async def test_summarize_claim_lose_already_in_progress(fake_redis: FakeRedis) -
                 mock_pub.assert_not_called()
     finally:
         app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_summarize_publish_failure_releases_claim(fake_redis: FakeRedis) -> None:
+    """If the event bus is down the claim is released, the request refunded, and 503 returned."""
+    session_id, csrf_token = await create_session(fake_redis, user_id=1, username="alice")
+
+    mock_db = AsyncMock()
+    mock_db.add = MagicMock()
+
+    count_res = MagicMock()
+    count_res.scalar.return_value = 0
+    paper = MagicMock(spec=Paper)
+    paper.id = 42
+    paper.arxiv_id = "2401.0001"
+    paper.summary_status = "none"
+    paper_res = MagicMock()
+    paper_res.scalar_one_or_none.return_value = paper
+    claim_res = MagicMock()
+    claim_res.first.return_value = (42, "2401.0001", "pending")
+    release_res = MagicMock()
+    mock_db.execute.side_effect = [count_res, paper_res, claim_res, release_res]
+
+    async def override_redis() -> AsyncGenerator[FakeRedis, None]:
+        yield fake_redis
+
+    async def override_db() -> AsyncGenerator[AsyncMock, None]:
+        yield mock_db
+
+    app.dependency_overrides[get_redis] = override_redis
+    app.dependency_overrides[get_db] = override_db
+    try:
+        with patch(
+            "infall_api.routes.summarize.publish_summarize_requested",
+            side_effect=ConnectionError("bus down"),
+        ):
+            async with AsyncClient(
+                transport=ASGITransport(app=app),
+                base_url="http://test",
+                cookies={"infall_session": session_id},
+                headers={"X-CSRF-Token": csrf_token},
+            ) as client:
+                res = await client.post("/papers/2401.0001/summarize")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert res.status_code == 503
+    assert "bus down" not in res.text  # internal error text is not leaked
+    release_sql = str(mock_db.execute.await_args_list[3].args[0])
+    assert "UPDATE papers" in release_sql
+    # The SummarizeRequest added for the claim is deleted again (refund).
+    added = mock_db.add.call_args.args[0]
+    mock_db.delete.assert_awaited_once_with(added)
+    assert mock_db.commit.await_count == 2

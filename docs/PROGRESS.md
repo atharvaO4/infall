@@ -1,5 +1,102 @@
 # Progress Log
 
+## 2026-12-28 — Phase 6: Product completion and fixes
+
+Started from `main` (= merged PR #1) plus the uncommitted work from
+`feat/batch1-auth-comments-votes` (Google sign-in, downvotes, threaded comment UI), which had
+not been run through the quality gates.
+
+### Problems found and fixed
+- **Unit tests hung forever.** The new Google callback picked a username in an unbounded
+  `while True` loop; with a mocked DB it never ended. Allocation is now bounded (base, five
+  short suffixes, then a random-hex fallback).
+- **Email address leaked as public username.** Usernames were the email's local part. They
+  now come from the Google display name (accent-folded slug); the email is never used publicly.
+- **Usernames rewritten on every login**, to a value that could collide with another user.
+  Returning users now keep their handle.
+- **Open redirect.** `sanitize_redirect_url` used a string prefix check, so
+  `http://localhost:3000.evil.com` passed; `/\evil.com` also passed. Now origins are parsed
+  and compared exactly.
+- **OAuth state not atomic.** GET then DELETE allowed a race; now Redis `GETDEL`.
+- **Raw JSON errors on sign-in failure.** The callback now redirects to `/login/error` with a
+  fixed reason code; provider error text is no longer echoed.
+- **Vote race.** Two quick clicks could hit the unique constraint (HTTP 500). Votes now use a
+  conditional `DELETE … RETURNING` plus `INSERT … ON CONFLICT DO UPDATE`; the DB also enforces
+  `value IN (-1, 1)`.
+- **Deleting a comment deleted other people's replies** (`ON DELETE CASCADE` on `parent_id`).
+  Comments with replies are now soft-deleted (tombstone); leaves are hard-deleted.
+- **Threading broken by pagination.** Comments were paged newest-first (50), so replies could
+  arrive without their parent. The list is now oldest-first and large enough to build the tree.
+- **Unbounded comment payload.** The schema now caps raw body size before trimming.
+- **Comments were not rate-limited** although AGENTS.md rule 12 requires it. Now
+  `COMMENT_RATE_LIMIT` (default 20 per user per 10 minutes, 429).
+- **`LLM_DAILY_CAP` was documented but never enforced.** Now enforced by an atomic per-day
+  counter in Postgres (ADR 0008).
+- **Summaries stuck "pending" when the event bus was down.** The claim is now released,
+  the request refunded, and 503 returned. The blocking boto3 publish also runs off the event loop.
+- **Integration tests were stale** (GitHub provider, `vote_count`, `user_has_voted`), depended
+  on ingested data, and left test rows in the dev database. They now seed and clean up their
+  own data.
+- **API ignored `.env`** (only the worker loaded it). `make dev-api`, `make dev` and
+  `make migrate` now pass `--env-file` to `uv run`.
+- **Web: Tailwind classes that do not exist** in the token-based config (`py-1.5`, `px-2.5`,
+  `bg-amber-100`, `bg-red-100`, `border-red-500`) rendered unstyled. Replaced with token classes.
+- **Web: server-rendered pages ignored the session**, so the feed never showed your own votes
+  and the header flashed "Loading…". Server components now forward the session cookie.
+- **Web: comment reply errors were never shown** and every reply or delete reloaded the page.
+- **Web: the paper page had no site header** (no way to sign in or out there).
+- **Web: summary polling never stopped** if no worker was running.
+- Smaller: duplicated aggregate SQL moved to `queries.py`; CORS narrowed to the methods and
+  headers in use; Redis and DB pools closed on shutdown; unused `SESSION_SECRET` removed from
+  `.env.example`; obsolete `version` key removed from `docker-compose.yml`.
+
+### Product work
+- Google sign-in (ADR 0006), up/down votes and threaded comments (ADR 0007).
+- Feed: category filter chips (`GET /categories`, `GET /papers?category=`), inline voting on
+  every card, relative dates, pagination that keeps sort and category.
+- Paper page: metadata list, DOI link, category links, per-paper page titles.
+- New pages: About (including arXiv acknowledgement and what account data is stored),
+  sign-in error page, 404 and error boundaries.
+
+### Files touched
+- API: `main.py`, `auth.py`, `models.py`, `schemas.py`, `queries.py` (new), `redis_client.py`,
+  `routes/{auth,papers,votes,comments,summarize}.py`
+- Migration: `alembic/versions/cb0cb660e2f2_vote_check_comment_soft_delete_llm_usage.py` (new);
+  `d43093e349df_…` is included unchanged (it was already applied locally)
+- Processing: `database.py`, `main.py`
+- Tests: `services/api/tests/test_{auth,papers,votes,comments,summarize,integration}.py`,
+  `services/processing/tests/test_{processing,integration}.py`
+- Web: `app/{layout,error,not-found}.tsx`, `app/feed/page.tsx`, `app/papers/[arxiv_id]/page.tsx`,
+  `app/about/page.tsx`, `app/login/error/page.tsx`, `components/*`, `lib/{api,server-api,format,types}.ts`
+- Config/docs: `Makefile`, `.env.example`, `docker-compose.yml`, `AGENTS.md`, `docs/*`,
+  ADRs 0006–0008, status notes on ADRs 0004 and 0005
+
+### Verification — verified (how)
+- `make lint` → exit 0 (ruff + mypy --strict on 4 Python components; eslint + tsc on web).
+- `make test-unit` → exit 0: shared-python 5 passed, ingestion 6, api 72, processing 20 (103 total).
+- `make build-web` → exit 0, Next.js production build of 6 routes.
+- `make test-integration` → exit 0 against real Postgres, Redis, LocalStack: ingestion 5,
+  processing 4 (incl. new LLM-cap counter test), api 9 (incl. new concurrent-vote test, vote
+  check-constraint test, thread soft-delete test, Google callback test).
+- Migration `cb0cb660e2f2`: `alembic upgrade head`, `downgrade -1`, `upgrade head` all ran;
+  `llm_usage`, `ck_votes_value` and `comments.deleted_at` confirmed with `psql`.
+- Browser check on `localhost:3000` with a throwaway local test user and session: feed, category
+  filter, paper page, upvote (DB row `value = 1`), the feed showing the viewer's own vote
+  server-side, posting a comment, replying, deleting the parent (DB: body cleared,
+  `deleted_at` set, reply kept; UI shows `[deleted]`), deleting the reply (tombstone hidden),
+  logout (Redis session gone), 404 page, sign-in error page. The test user was deleted afterwards.
+- `GET /auth/login` with no Google credentials → 302 to `/login/error?reason=not_configured`.
+
+### Written but not verified
+- Real Google sign-in end to end: no Google OAuth client exists for this project yet
+  (`GOOGLE_CLIENT_ID` is empty in the local `.env`). The flow is covered by unit and
+  integration tests with a mocked Google.
+- The summary "Ask again" button after the 2-minute polling timeout was not exercised in a browser.
+- LLM summarization with the cap was not run against the real provider in this phase (unit +
+  DB integration tests only).
+
+---
+
 ## 2026-11-09 — Phase 5: Hardening and Handoff
 
 ### What changed

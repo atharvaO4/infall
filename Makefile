@@ -22,6 +22,9 @@ help:
 # Packages and services to check
 COMPONENTS := packages/shared-python services/ingestion services/api services/processing
 
+# Load the root .env (when present) into API processes started from services/api.
+API_ENV_FILE := $(if $(wildcard .env),--env-file ../../.env,)
+
 lint:
 	@for comp in $(COMPONENTS); do \
 		echo "=== Linting $$comp ==="; \
@@ -77,7 +80,7 @@ down:
 	docker compose down
 
 migrate:
-	cd services/api && uv run alembic upgrade head
+	cd services/api && uv run $(API_ENV_FILE) alembic upgrade head
 
 ingest: up
 	@echo "=== Running arXiv ingestion service ==="
@@ -108,7 +111,7 @@ worker: up
 
 dev-api: up
 	@echo "=== Starting API server on http://localhost:8000 ==="
-	cd services/api && uv run uvicorn infall_api.main:app --reload --port 8000
+	cd services/api && uv run $(API_ENV_FILE) uvicorn infall_api.main:app --reload --port 8000
 
 dev-web:
 	@echo "=== Starting Web frontend on http://localhost:3000 ==="
@@ -118,6 +121,6 @@ dev: up
 	@echo "=== Starting InFall development environment ==="
 	@echo "API: http://localhost:8000 | Web: http://localhost:3000"
 	@trap 'kill 0' EXIT; \
-	(cd services/api && uv run uvicorn infall_api.main:app --reload --port 8000) & \
+	(cd services/api && uv run $(API_ENV_FILE) uvicorn infall_api.main:app --reload --port 8000) & \
 	(cd web && npm run dev) & \
 	wait

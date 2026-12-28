@@ -35,7 +35,6 @@ async def close_redis() -> None:
         _redis_client = None
 
 
-
 async def get_redis() -> AsyncGenerator[aioredis.Redis, None]:
     """Dependency that yields an async Redis client."""
     client = get_redis_pool()

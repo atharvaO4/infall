@@ -1,5 +1,6 @@
 """Paper summarization on-demand routes."""
 
+import asyncio
 import logging
 import os
 from typing import Annotated
@@ -108,9 +109,24 @@ async def request_summarization(
             is_featured=False,
         )
         try:
-            publish_summarize_requested(event)
-        except Exception as e:
-            logger.error(f"Failed to publish summarize event for {paper.arxiv_id}: {e}")
+            # boto3 is blocking; keep it off the event loop.
+            await asyncio.to_thread(publish_summarize_requested, event)
+        except Exception:
+            # Without the event no worker will ever pick the paper up. Release the
+            # claim and refund the request instead of leaving it "pending" until the
+            # 15-minute stale window passes.
+            logger.exception("Failed to publish summarize event for %s", paper.arxiv_id)
+            await db.execute(
+                update(Paper)
+                .where(Paper.id == paper.id, Paper.summary_status == "pending")
+                .values(summary_status="failed")
+            )
+            await db.delete(req)
+            await db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Summarization is temporarily unavailable. Please try again shortly.",
+            ) from None
 
         return SummarizeResponse(
             arxiv_id=paper.arxiv_id,

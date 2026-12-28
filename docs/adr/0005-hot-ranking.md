@@ -1,7 +1,7 @@
 # ADR 0005: Hot Ranking Formula
 
 ## Status
-Accepted
+Accepted — `votes` now means the net score (upvotes minus downvotes), see [ADR 0007](0007-votes-and-threaded-comments.md).
 
 ## Context
 The feed needs a "Hot" sort that surfaces papers with recent engagement. We need a formula computable in SQL at query time with no background job.

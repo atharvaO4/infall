@@ -14,8 +14,10 @@ Items explicitly out of current scope. Do not build these without updating the s
 - [ ] Notifications
 - [ ] Moderation tools and admin UI
 - [ ] Email/password login (currently OAuth only)
-- [ ] Nested comment UI (DB supports it; UI is flat)
-- [ ] Downvotes (upvote-only for MVP)
+- [x] Nested comment UI — done (ADR 0007)
+- [x] Downvotes — done (ADR 0007)
+- [ ] Comment editing
+- [ ] Keyword search over titles and abstracts (before semantic search)
 - [ ] Mobile apps
 - [ ] Dark mode
 - [ ] Internationalization (i18n)
@@ -23,6 +25,11 @@ Items explicitly out of current scope. Do not build these without updating the s
 - [ ] Deployment and IaC (Terraform exists as placeholder)
 
 ## Technical
+- [ ] Scheduled ingestion (cron or worker loop); `make ingest` is manual and fetches 10 papers per category
+- [ ] Store the version-less arXiv ID (e.g. `2611.08478`) so a new version (`v2`) updates the paper instead of creating a second one; needs a data migration
+- [ ] Unique index on `users.username` (uniqueness is enforced in the sign-in code today; existing rows must be checked for duplicates first)
+- [ ] Lint `tests/` with ruff in `make lint` (only `src/` is linted; tests have older style issues)
+- [ ] Web unit tests (comment tree building, formatting helpers) — needs a test runner dependency
 - [ ] Celery / Arq task queue for background processing
 - [ ] Kafka migration from SQS/SNS
 - [ ] Qdrant migration from pgvector

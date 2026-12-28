@@ -162,3 +162,39 @@ async def test_multiple_events_consumed_in_order():
     received_ids = {e.arxiv_id for e in received}
     expected_ids = {f"2609.6666{i}v1" for i in range(3)}
     assert received_ids == expected_ids
+
+@pytest.mark.asyncio
+async def test_reserve_llm_call_enforces_daily_cap() -> None:
+    """The shared llm_usage counter grants exactly `cap` calls per UTC day."""
+    from sqlalchemy import Date, func, select, update
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+    from sqlalchemy.pool import NullPool
+
+    from infall_processing.database import LlmUsage, get_database_url, reserve_llm_call
+
+    engine = create_async_engine(get_database_url(), poolclass=NullPool)
+    session_maker = async_sessionmaker(engine, expire_on_commit=False)
+    today = func.timezone("UTC", func.now()).cast(Date)
+    try:
+        async with session_maker() as session:
+            before = (
+                await session.execute(select(LlmUsage.calls).where(LlmUsage.day == today))
+            ).scalar() or 0
+            cap = before + 2
+            assert await reserve_llm_call(session, cap) is True
+            assert await reserve_llm_call(session, cap) is True
+            assert await reserve_llm_call(session, cap) is False
+            assert await reserve_llm_call(session, 0) is False
+
+            after = (
+                await session.execute(select(LlmUsage.calls).where(LlmUsage.day == today))
+            ).scalar_one()
+            assert after == before + 2
+
+            # Give back the two test reservations so real usage is unaffected.
+            await session.execute(
+                update(LlmUsage).where(LlmUsage.day == today).values(calls=before)
+            )
+            await session.commit()
+    finally:
+        await engine.dispose()

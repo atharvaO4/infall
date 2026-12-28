@@ -93,7 +93,7 @@ async def test_api_list_papers_real_db() -> None:
             assert "authors" in detail_data
             assert "categories" in detail_data
             assert "submitted_date" in detail_data
-            assert "vote_count" in detail_data
+            assert "vote_score" in detail_data
             assert "comment_count" in detail_data
 
 
@@ -143,213 +143,276 @@ async def test_auth_session_lifecycle_real_redis(real_redis: Any) -> None:
         assert unauth_resp.status_code == 401
 
 
-@pytest.mark.asyncio
-async def test_auth_oauth_callback_real_db_and_redis(real_redis: Any) -> None:
-    """Test OAuth callback creating a user in real Postgres and session in real Redis."""
-    from unittest.mock import AsyncMock, MagicMock, patch
-    from infall_api.auth import store_oauth_state
+@pytest.fixture
+async def seeded_paper(direct_db: AsyncSession) -> AsyncGenerator[str, None]:
+    """Insert a throwaway paper so tests never depend on previously ingested data."""
+    import uuid
+    from datetime import UTC, datetime
 
-    test_state = "integration_test_state_xyz"
+    from infall_api.models import Paper
+
+    arxiv_id = f"9999.{uuid.uuid4().hex[:8]}v1"
+    paper = Paper(
+        arxiv_id=arxiv_id,
+        title="Integration Test Paper",
+        authors=["A. Tester"],
+        abstract="An abstract used only by integration tests.",
+        categories=["cs.TEST"],
+        submitted_date=datetime.now(UTC),
+        pdf_url=f"https://arxiv.org/pdf/{arxiv_id}",
+    )
+    direct_db.add(paper)
+    await direct_db.commit()
+    try:
+        yield arxiv_id
+    finally:
+        await direct_db.delete(paper)  # cascades to votes and comments
+        await direct_db.commit()
+
+
+TEST_USER_SUBJECT_PREFIX = "it-"
+
+
+@pytest.fixture(autouse=True)
+async def cleanup_test_users() -> AsyncGenerator[None, None]:
+    """Delete users created by make_user (their votes and comments cascade)."""
+    yield
+    from sqlalchemy import delete
+
+    from infall_api.models import User
+
+    engine = create_async_engine(get_database_url(), poolclass=NullPool)
+    async with async_sessionmaker(engine)() as session:
+        await session.execute(
+            delete(User).where(User.oauth_subject.like(f"{TEST_USER_SUBJECT_PREFIX}%"))
+        )
+        await session.commit()
+    await engine.dispose()
+
+
+async def make_user(db: AsyncSession, redis: Any, username: str) -> tuple[int, str, str]:
+    """Create a user row and a Redis session; return (user_id, session_id, csrf)."""
+    import uuid
+
+    from infall_api.auth import create_session
+    from infall_api.models import User
+
+    user = User(oauth_provider="google", oauth_subject=f"{TEST_USER_SUBJECT_PREFIX}{uuid.uuid4().hex}", username=username)
+    db.add(user)
+    await db.commit()
+    await db.refresh(user)
+    session_id, csrf = await create_session(redis, user_id=user.id, username=username)
+    return user.id, session_id, csrf
+
+
+@pytest.mark.asyncio
+async def test_auth_oauth_callback_real_db_and_redis(real_redis: Any, direct_db: AsyncSession) -> None:
+    """Google callback creates a user in real Postgres and a session in real Redis."""
+    import uuid
+    from unittest.mock import AsyncMock, MagicMock, patch
+
+    from sqlalchemy import delete
+
+    from infall_api.auth import store_oauth_state
+    from infall_api.models import User
+
+    test_state = f"integration_state_{uuid.uuid4().hex}"
+    google_sub = f"google-it-{uuid.uuid4().hex}"
     await store_oauth_state(real_redis, test_state, "/feed")
 
     mock_token_resp = MagicMock(status_code=200)
-    mock_token_resp.json.return_value = {"access_token": "gho_integration_fake_token"}
-
+    mock_token_resp.json.return_value = {"access_token": "ya29.integration_fake_token"}
     mock_user_resp = MagicMock(status_code=200)
-    mock_user_resp.json.return_value = {"id": 1234567, "login": "real_db_user"}
-
+    mock_user_resp.json.return_value = {
+        "sub": google_sub,
+        "name": "Real Db User",
+        "email": "private.person@example.com",
+    }
     mock_client = AsyncMock()
     mock_client.post.return_value = mock_token_resp
     mock_client.get.return_value = mock_user_resp
     mock_ctx = AsyncMock()
     mock_ctx.__aenter__.return_value = mock_client
-    mock_ctx.__aexit__.return_value = None
 
-    transport = ASGITransport(app=app)
-    with (
-        patch.dict(
-            "os.environ",
-            {
-                "GITHUB_CLIENT_ID": "mock_client_id",
-                "GITHUB_CLIENT_SECRET": "mock_client_secret",
-                "FRONTEND_URL": "http://localhost:3000",
-            },
-        ),
-        patch("infall_api.routes.auth.httpx.AsyncClient", return_value=mock_ctx),
-    ):
-        async with AsyncClient(transport=transport, base_url="http://test") as client:
-            callback_resp = await client.get(
-                f"/auth/callback?code=mock_code&state={test_state}",
-                follow_redirects=False,
-            )
-            assert callback_resp.status_code == 302
-            assert callback_resp.headers["location"] == "http://localhost:3000/feed"
+    try:
+        with (
+            patch.dict(
+                "os.environ",
+                {
+                    "GOOGLE_CLIENT_ID": "mock_client_id",
+                    "GOOGLE_CLIENT_SECRET": "mock_client_secret",
+                    "FRONTEND_URL": "http://localhost:3000",
+                },
+            ),
+            patch("infall_api.routes.auth.httpx.AsyncClient", return_value=mock_ctx),
+        ):
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+                callback_resp = await client.get(
+                    f"/auth/callback?code=mock_code&state={test_state}",
+                    follow_redirects=False,
+                )
+        assert callback_resp.status_code == 302
+        assert callback_resp.headers["location"] == "http://localhost:3000/feed"
 
-            # Check cookies were set
-            set_cookies = callback_resp.headers.get_list("set-cookie")
-            session_cookie = [c for c in set_cookies if "infall_session=" in c]
-            assert len(session_cookie) == 1
-            session_id = session_cookie[0].split(";")[0].split("=")[1]
+        set_cookies = callback_resp.headers.get_list("set-cookie")
+        session_cookie = [c for c in set_cookies if "infall_session=" in c]
+        assert len(session_cookie) == 1
+        session_id = session_cookie[0].split(";")[0].split("=")[1]
 
-            # Verify session data in real Redis
-            redis_data = await real_redis.get(f"session:{session_id}")
-            assert redis_data is not None
-            assert "real_db_user" in redis_data
+        redis_data = await real_redis.get(f"session:{session_id}")
+        assert redis_data is not None
+        assert "real-db-user" in redis_data
+        assert "private.person" not in redis_data
+        # State was consumed atomically.
+        assert await real_redis.get(f"oauth_state:{test_state}") is None
+    finally:
+        await direct_db.execute(delete(User).where(User.oauth_subject == google_sub))
+        await direct_db.commit()
 
 
 @pytest.mark.asyncio
-async def test_votes_toggle_real_db(real_redis: Any, direct_db: AsyncSession) -> None:
-    """Test vote toggle on/off and user_has_voted against real Postgres and Redis."""
-    import uuid
-    from infall_api.auth import create_session
-    from infall_api.models import User
-
-    # 1. Create test user in DB and session in Redis with unique oauth_subject
-    unique_sub = f"voter_{uuid.uuid4().hex[:12]}"
-    test_user = User(
-        oauth_provider="github",
-        oauth_subject=unique_sub,
-        username="voter_alice",
-    )
-    direct_db.add(test_user)
-    await direct_db.commit()
-    await direct_db.refresh(test_user)
-    user_id = test_user.id
-
-    session_id, csrf_token = await create_session(real_redis, user_id=user_id, username="voter_alice")
-
+async def test_votes_up_down_flip_clear_real_db(
+    real_redis: Any, direct_db: AsyncSession, seeded_paper: str
+) -> None:
+    """Up, flip to down, clear, and per-user direction, against real Postgres."""
+    _, session_a, csrf_a = await make_user(direct_db, real_redis, "voter-a")
+    _, session_b, csrf_b = await make_user(direct_db, real_redis, "voter-b")
     transport = ASGITransport(app=app)
+
+    async with (
+        AsyncClient(transport=transport, base_url="http://test", cookies={"infall_session": session_a}) as a,
+        AsyncClient(transport=transport, base_url="http://test", cookies={"infall_session": session_b}) as b,
+    ):
+        url = f"/papers/{seeded_paper}/vote"
+        r = await a.post(url, params={"direction": "up"}, headers={"X-CSRF-Token": csrf_a})
+        assert r.json() == {"voted": True, "vote_direction": "up", "vote_score": 1, "up_count": 1, "down_count": 0}
+
+        r = await b.post(url, params={"direction": "down"}, headers={"X-CSRF-Token": csrf_b})
+        assert r.json()["vote_score"] == 0
+        assert (r.json()["up_count"], r.json()["down_count"]) == (1, 1)
+
+        # A flips to down: one row per user, never two.
+        r = await a.post(url, params={"direction": "down"}, headers={"X-CSRF-Token": csrf_a})
+        assert r.json() == {"voted": True, "vote_direction": "down", "vote_score": -2, "up_count": 0, "down_count": 2}
+
+        detail = (await a.get(f"/papers/{seeded_paper}")).json()
+        assert detail["user_vote_direction"] == "down"
+        assert detail["vote_score"] == -2
+
+        # A clicks down again: cleared.
+        r = await a.post(url, params={"direction": "down"}, headers={"X-CSRF-Token": csrf_a})
+        assert r.json()["voted"] is False
+        assert r.json()["vote_direction"] is None
+        assert r.json()["vote_score"] == -1
+
+        assert (await a.get(f"/papers/{seeded_paper}")).json()["user_vote_direction"] is None
+        assert (await b.get(f"/papers/{seeded_paper}")).json()["user_vote_direction"] == "down"
+
+        # Category filter finds the seeded paper.
+        listing = (await a.get("/papers", params={"category": "cs.TEST", "sort": "new"})).json()
+        assert seeded_paper in [p["arxiv_id"] for p in listing["items"]]
+        assert listing["category"] == "cs.TEST"
+
+
+@pytest.mark.asyncio
+async def test_votes_concurrent_clicks_never_error(
+    real_redis: Any, direct_db: AsyncSession, seeded_paper: str
+) -> None:
+    """Parallel up-votes from one user must not hit the unique constraint (no 500s)."""
+    import asyncio
+
+    _, session_id, csrf = await make_user(direct_db, real_redis, "voter-race")
     async with AsyncClient(
-        transport=transport,
+        transport=ASGITransport(app=app),
         base_url="http://test",
         cookies={"infall_session": session_id},
     ) as client:
-        # Fetch a paper from the database
-        list_resp = await client.get("/papers?limit=1")
-        assert list_resp.status_code == 200
-        papers_data = list_resp.json()["items"]
-        assert len(papers_data) > 0
-        arxiv_id = papers_data[0]["arxiv_id"]
-        initial_votes = papers_data[0]["vote_count"]
-
-        # 2. Toggle vote ON
-        vote_on_resp = await client.post(
-            f"/papers/{arxiv_id}/vote",
-            headers={"X-CSRF-Token": csrf_token},
+        responses = await asyncio.gather(
+            *[
+                client.post(
+                    f"/papers/{seeded_paper}/vote",
+                    params={"direction": "up"},
+                    headers={"X-CSRF-Token": csrf},
+                )
+                for _ in range(6)
+            ]
         )
-        assert vote_on_resp.status_code == 200
-        vote_data = vote_on_resp.json()
-        assert vote_data["voted"] is True
-        assert vote_data["vote_count"] == initial_votes + 1
-
-        # 3. Check paper detail reflects user_has_voted=True
-        detail_resp = await client.get(f"/papers/{arxiv_id}")
-        assert detail_resp.status_code == 200
-        assert detail_resp.json()["user_has_voted"] is True
-
-        # 4. Toggle vote OFF
-        vote_off_resp = await client.post(
-            f"/papers/{arxiv_id}/vote",
-            headers={"X-CSRF-Token": csrf_token},
-        )
-        assert vote_off_resp.status_code == 200
-        assert vote_off_resp.json()["voted"] is False
-        assert vote_off_resp.json()["vote_count"] == initial_votes
-
-        # 5. Check paper detail reflects user_has_voted=False
-        detail_resp2 = await client.get(f"/papers/{arxiv_id}")
-        assert detail_resp2.status_code == 200
-        assert detail_resp2.json()["user_has_voted"] is False
+    assert all(r.status_code == 200 for r in responses), [r.status_code for r in responses]
+    final = responses[-1].json()
+    assert final["up_count"] in (0, 1)
+    assert final["down_count"] == 0
 
 
 @pytest.mark.asyncio
-async def test_comments_lifecycle_real_db(real_redis: Any, direct_db: AsyncSession) -> None:
-    """Test creating, listing, and deleting comments against real Postgres and Redis."""
-    import uuid
-    from infall_api.auth import create_session
-    from infall_api.models import User
+async def test_vote_value_check_constraint(direct_db: AsyncSession, real_redis: Any, seeded_paper: str) -> None:
+    """The database itself refuses vote values other than 1 and -1."""
+    from sqlalchemy import select
+    from sqlalchemy.exc import IntegrityError
 
-    # Create two test users in DB
-    user_a = User(
-        oauth_provider="github",
-        oauth_subject=f"author_a_{uuid.uuid4().hex[:12]}",
-        username="commenter_a",
-    )
-    user_b = User(
-        oauth_provider="github",
-        oauth_subject=f"author_b_{uuid.uuid4().hex[:12]}",
-        username="commenter_b",
-    )
-    direct_db.add_all([user_a, user_b])
-    await direct_db.commit()
-    await direct_db.refresh(user_a)
-    await direct_db.refresh(user_b)
-    user_a_id = user_a.id
-    user_b_id = user_b.id
+    from infall_api.models import Paper, Vote
 
-    session_a, csrf_a = await create_session(real_redis, user_id=user_a_id, username="commenter_a")
-    session_b, csrf_b = await create_session(real_redis, user_id=user_b_id, username="commenter_b")
+    user_id, _, _ = await make_user(direct_db, real_redis, "voter-check")
+    paper_id = (await direct_db.execute(select(Paper.id).where(Paper.arxiv_id == seeded_paper))).scalar_one()
+    direct_db.add(Vote(user_id=user_id, paper_id=paper_id, value=5))
+    with pytest.raises(IntegrityError):
+        await direct_db.commit()
+    await direct_db.rollback()
 
+
+@pytest.mark.asyncio
+async def test_comments_threads_and_soft_delete_real_db(
+    real_redis: Any, direct_db: AsyncSession, seeded_paper: str
+) -> None:
+    """Replies survive when their parent is deleted; leaf deletes are hard deletes."""
+    _, session_a, csrf_a = await make_user(direct_db, real_redis, "commenter-a")
+    _, session_b, csrf_b = await make_user(direct_db, real_redis, "commenter-b")
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as anon_client:
-        list_resp = await anon_client.get("/papers?limit=1")
-        arxiv_id = list_resp.json()["items"][0]["arxiv_id"]
 
-    # 1. User A posts a comment
-    async with AsyncClient(
-        transport=transport,
-        base_url="http://test",
-        cookies={"infall_session": session_a},
-    ) as client_a:
-        post_resp = await client_a.post(
-            f"/papers/{arxiv_id}/comments",
-            headers={"X-CSRF-Token": csrf_a},
-            json={"body": "Real integration test comment by User A."},
-        )
-        assert post_resp.status_code == 201
-        created_comment = post_resp.json()
-        comment_id = created_comment["id"]
-        assert created_comment["username"] == "commenter_a"
-        assert created_comment["is_own"] is True
+    async with (
+        AsyncClient(transport=transport, base_url="http://test", cookies={"infall_session": session_a}) as a,
+        AsyncClient(transport=transport, base_url="http://test", cookies={"infall_session": session_b}) as b,
+    ):
+        comments_url = f"/papers/{seeded_paper}/comments"
+        parent = (await a.post(comments_url, headers={"X-CSRF-Token": csrf_a}, json={"body": "Parent by A"})).json()
+        assert parent["username"] == "commenter-a"
+        assert parent["is_own"] is True
 
-    # 2. User B lists comments (sees is_own=False)
-    async with AsyncClient(
-        transport=transport,
-        base_url="http://test",
-        cookies={"infall_session": session_b},
-    ) as client_b:
-        list_b_resp = await client_b.get(f"/papers/{arxiv_id}/comments")
-        assert list_b_resp.status_code == 200
-        comments_b = list_b_resp.json()["comments"]
-        matching_b = [c for c in comments_b if c["id"] == comment_id]
-        assert len(matching_b) == 1
-        assert matching_b[0]["is_own"] is False
-
-        # 3. User B attempts to delete User A's comment -> 403
-        del_b_resp = await client_b.delete(
-            f"/comments/{comment_id}",
+        reply = await b.post(
+            comments_url,
             headers={"X-CSRF-Token": csrf_b},
+            json={"body": "Reply by B", "parent_id": parent["id"]},
         )
-        assert del_b_resp.status_code == 403
+        assert reply.status_code == 201
+        reply_id = reply.json()["id"]
 
-    # 4. User A deletes own comment -> 204
-    async with AsyncClient(
-        transport=transport,
-        base_url="http://test",
-        cookies={"infall_session": session_a},
-    ) as client_a:
-        del_a_resp = await client_a.delete(
-            f"/comments/{comment_id}",
-            headers={"X-CSRF-Token": csrf_a},
+        # B cannot delete A's comment.
+        assert (await b.delete(f"/comments/{parent['id']}", headers={"X-CSRF-Token": csrf_b})).status_code == 403
+
+        # A deletes the parent: it becomes a tombstone, B's reply survives.
+        assert (await a.delete(f"/comments/{parent['id']}", headers={"X-CSRF-Token": csrf_a})).status_code == 204
+        listing = (await b.get(comments_url)).json()
+        by_id = {c["id"]: c for c in listing["comments"]}
+        assert by_id[parent["id"]]["is_deleted"] is True
+        assert by_id[parent["id"]]["body"] == ""
+        assert by_id[parent["id"]]["username"] is None
+        assert by_id[reply_id]["body"] == "Reply by B"
+        assert listing["total"] == 1  # tombstones are not counted
+
+        detail = (await b.get(f"/papers/{seeded_paper}")).json()
+        assert detail["comment_count"] == 1
+
+        # Replying to a tombstone is refused.
+        r = await b.post(
+            comments_url,
+            headers={"X-CSRF-Token": csrf_b},
+            json={"body": "late reply", "parent_id": parent["id"]},
         )
-        assert del_a_resp.status_code == 204
+        assert r.status_code == 404
 
-    # 5. Verify comment is gone
-    async with AsyncClient(transport=transport, base_url="http://test") as anon_client:
-        list_after_resp = await anon_client.get(f"/papers/{arxiv_id}/comments")
-        assert list_after_resp.status_code == 200
-        comments_after = list_after_resp.json()["comments"]
-        assert all(c["id"] != comment_id for c in comments_after)
+        # B deletes the leaf reply: hard delete.
+        assert (await b.delete(f"/comments/{reply_id}", headers={"X-CSRF-Token": csrf_b})).status_code == 204
+        ids_after = [c["id"] for c in (await b.get(comments_url)).json()["comments"]]
+        assert reply_id not in ids_after
 
 
 @pytest.mark.asyncio
@@ -385,7 +448,7 @@ async def test_summarize_lifecycle_real_db(
     # Setup user
     unique_sub = f"user_{uuid.uuid4().hex[:12]}"
     user = User(
-        oauth_provider="github",
+        oauth_provider="google",
         oauth_subject=unique_sub,
         username="summarizer_test",
     )
@@ -450,5 +513,7 @@ async def test_summarize_lifecycle_real_db(
         assert data3["hook"] == "Novel discovery in AI"
         assert data3["summary"] == "This is the generated 2-sentence summary."
 
-
-
+    # Leave the developer database as we found it.
+    await direct_db.delete(paper)
+    await direct_db.delete(user)
+    await direct_db.commit()

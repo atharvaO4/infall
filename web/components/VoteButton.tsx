@@ -1,59 +1,88 @@
 "use client";
 
 import { useState } from "react";
-import { getLoginUrl, toggleVote } from "@/lib/api";
+import { ApiError, castVote, redirectToLogin } from "@/lib/api";
+import { signed } from "@/lib/format";
+import type { VoteDirection } from "@/lib/types";
 
 interface VoteButtonProps {
   arxivId: string;
-  initialVoted: boolean;
-  initialCount: number;
+  initialUpCount: number;
+  initialDownCount: number;
+  initialDirection: VoteDirection | null;
 }
 
-export function VoteButton({ arxivId, initialVoted, initialCount }: VoteButtonProps) {
-  const [voted, setVoted] = useState(initialVoted);
-  const [count, setCount] = useState(initialCount);
-  const [loading, setLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+/** Up/down vote control. Clicking your current direction again clears the vote. */
+export function VoteButton({
+  arxivId,
+  initialUpCount,
+  initialDownCount,
+  initialDirection,
+}: VoteButtonProps) {
+  const [direction, setDirection] = useState(initialDirection);
+  const [upCount, setUpCount] = useState(initialUpCount);
+  const [downCount, setDownCount] = useState(initialDownCount);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  async function handleVoteClick() {
-    if (loading) return;
-    setLoading(true);
-    setErrorMsg(null);
-
+  async function vote(next: VoteDirection) {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
     try {
-      const res = await toggleVote(arxivId);
-      setVoted(res.voted);
-      setCount(res.vote_count);
-    } catch (err: unknown) {
-      if (err instanceof Error && err.message === "unauthorized") {
-        window.location.href = getLoginUrl(`/papers/${encodeURIComponent(arxivId)}`);
+      const res = await castVote(arxivId, next);
+      setDirection(res.vote_direction);
+      setUpCount(res.up_count);
+      setDownCount(res.down_count);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        redirectToLogin();
         return;
       }
-      setErrorMsg("Failed to vote. Please try again.");
+      setError("Vote not saved. Try again.");
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   }
 
+  const base =
+    "inline-flex items-center justify-center px-2 py-1 rounded border text-xs font-medium disabled:text-gray-400";
+  const idle = "border-gray-300 bg-white text-gray-700 hover:bg-gray-100";
+
   return (
-    <div className="inline-flex flex-col items-start">
+    <div className="inline-flex items-center gap-2" aria-busy={busy}>
       <button
         type="button"
-        onClick={handleVoteClick}
-        disabled={loading}
-        aria-pressed={voted}
-        className={`inline-flex items-center space-x-1.5 px-3 py-1 rounded text-xs font-medium border ${
-          voted
-            ? "border-accent bg-accent text-white"
-            : "border-gray-300 text-gray-700 bg-white hover:bg-gray-50"
-        } focus:outline-none focus:ring-2 focus:ring-accent`}
+        onClick={() => vote("up")}
+        disabled={busy}
+        aria-pressed={direction === "up"}
+        aria-label={direction === "up" ? "Remove upvote" : "Upvote"}
+        title={`${upCount} upvotes`}
+        className={`${base} ${direction === "up" ? "border-accent bg-accent text-white" : idle}`}
       >
-        <span>▲</span>
-        <span>{voted ? "Upvoted" : "Upvote"}</span>
-        <span className="font-semibold">({count})</span>
+        ▲ {upCount}
       </button>
-      {errorMsg && (
-        <span className="mt-1 text-xs text-error">{errorMsg}</span>
+      <span
+        className="text-sm font-semibold text-gray-900 tabular-nums"
+        aria-label={`Score ${signed(upCount - downCount)}`}
+      >
+        {signed(upCount - downCount)}
+      </span>
+      <button
+        type="button"
+        onClick={() => vote("down")}
+        disabled={busy}
+        aria-pressed={direction === "down"}
+        aria-label={direction === "down" ? "Remove downvote" : "Downvote"}
+        title={`${downCount} downvotes`}
+        className={`${base} ${direction === "down" ? "border-gray-700 bg-gray-700 text-white" : idle}`}
+      >
+        ▼ {downCount}
+      </button>
+      {error && (
+        <span role="alert" className="text-xs text-error">
+          {error}
+        </span>
       )}
     </div>
   );

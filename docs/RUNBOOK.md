@@ -72,21 +72,41 @@ make build-web
 make format
 ```
 
-## GitHub OAuth Configuration
+## Google sign-in configuration
 
-To enable live GitHub authentication for local testing:
-1. Register a new OAuth App at [GitHub Developer Settings](https://github.com/settings/developers).
-2. Set:
-   - Application name: `InFall (Local)`
-   - Homepage URL: `http://localhost:3000`
-   - Authorization callback URL: `http://localhost:8000/auth/callback`
-3. Copy the Client ID and generate a Client Secret.
-4. In `.env`:
+Sign-in uses Google OAuth (ADR 0006). Without credentials the site still works read-only and
+"Log in with Google" lands on a "Sign-in is not set up" page.
+
+1. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials), create (or pick)
+   a project and configure the OAuth consent screen (External, app name `InFall (Local)`,
+   scopes `openid`, `email`, `profile`; add yourself as a test user while in testing mode).
+2. Create credentials → **OAuth client ID** → type **Web application**.
+   - Authorized redirect URI: `http://localhost:8000/auth/callback`
+3. In `.env`:
    ```bash
-   GITHUB_CLIENT_ID=your_client_id
-   GITHUB_CLIENT_SECRET=your_client_secret
-   SESSION_SECRET=generate_with_openssl_rand_hex_32
+   GOOGLE_CLIENT_ID=...
+   GOOGLE_CLIENT_SECRET=...
+   GOOGLE_CALLBACK_URL=http://localhost:8000/auth/callback
    ```
+4. Restart the API (`make dev-api` or `make dev`). The API targets load the root `.env`
+   automatically through `uv run --env-file`.
+
+### Production settings
+- `FRONTEND_URL` — the site origin the API redirects to after sign-in.
+- `CORS_ORIGINS` — comma-separated origins allowed to call the API with cookies.
+- `COOKIE_SECURE=true` — required behind HTTPS.
+- `GOOGLE_CALLBACK_URL` — must match the redirect URI registered with Google exactly.
+- `API_INTERNAL_URL` — optional; the API address the Next.js server uses if it differs from
+  `NEXT_PUBLIC_API_URL`.
+
+## LLM budget
+
+- `LLM_DAILY_CAP` (default 200) limits LLM calls per UTC day across all workers.
+- Check today's usage:
+  ```bash
+  docker exec infall-postgres psql -U infall -d infall -c "select * from llm_usage order by day desc limit 7;"
+  ```
+- When the cap is reached, new summaries are marked `failed` and readers can retry the next day.
 
 ## Database
 
@@ -109,6 +129,9 @@ make down    # stop
 
 ## Troubleshooting
 
-- **Integration tests fail**: Ensure Docker services are running (`make up`) and migrations applied (`make migrate`).
+- **Integration tests fail**: Ensure Docker services are running (`make up`) and migrations applied (`make migrate`). Integration tests create their own paper and users and delete them afterwards; they do not need ingested data.
+- **Sign-in goes to "Sign-in is not set up"**: `GOOGLE_CLIENT_ID` is empty in `.env`, or the API was started without the `make` targets that load `.env`.
+- **Summaries stay "Writing a summary…"**: the worker is not running (`make worker`). After 15 minutes a stuck claim can be re-requested.
+- **A summary request returns 503**: the event bus (LocalStack) is down; start it with `make up`. The paper is marked `failed`, so it can be retried.
 - **`uv` not found**: Install via `curl -LsSf https://astral.sh/uv/install.sh | sh`.
 - **Port conflicts**: Check for processes on 5432, 6379, 4566, 8000, 3000.

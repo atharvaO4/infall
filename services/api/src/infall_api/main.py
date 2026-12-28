@@ -1,16 +1,29 @@
 """Main FastAPI application for InFall API."""
 
 import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from infall_api.auth import AuthenticatedUser, get_current_user
+from infall_api.auth import CSRF_HEADER_NAME, AuthenticatedUser, get_current_user
+from infall_api.database import engine
+from infall_api.redis_client import close_redis
 from infall_api.routes import auth, comments, papers, summarize, votes
 from infall_api.schemas import CurrentUserResponse
 
-app = FastAPI(title="InFall API")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Release pooled connections cleanly on shutdown."""
+    yield
+    await close_redis()
+    await engine.dispose()
+
+
+app = FastAPI(title="InFall API", lifespan=lifespan)
 
 # Configure CORS allowlist from environment
 raw_cors = os.environ.get("CORS_ORIGINS", "http://localhost:3000")
@@ -20,8 +33,8 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", CSRF_HEADER_NAME],
 )
 
 # Register route modules

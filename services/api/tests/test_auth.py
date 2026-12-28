@@ -13,6 +13,11 @@ from infall_api.database import get_db
 from infall_api.main import app
 from infall_api.models import User
 from infall_api.redis_client import get_redis
+from infall_api.routes.auth import (
+    allocate_username,
+    sanitize_redirect_url,
+    username_base_from_name,
+)
 
 
 class FakeRedis:
@@ -30,6 +35,9 @@ class FakeRedis:
     async def delete(self, key: str) -> None:
         self.store.pop(key, None)
 
+    async def getdel(self, key: str) -> str | None:
+        return self.store.pop(key, None)
+
 
 @pytest.fixture
 def fake_redis() -> FakeRedis:
@@ -43,6 +51,7 @@ def fake_db() -> AsyncMock:
     # Mock user query result (None by default to trigger user creation)
     mock_result = MagicMock()
     mock_result.scalar_one_or_none.return_value = None
+    mock_result.first.return_value = None  # username not taken
     db.execute.return_value = mock_result
     db.commit = AsyncMock()
     async def refresh_user(u: User) -> None:
@@ -53,25 +62,25 @@ def fake_db() -> AsyncMock:
 
 @pytest.mark.asyncio
 async def test_auth_login_unconfigured(fake_redis: FakeRedis) -> None:
-    """When GITHUB_CLIENT_ID is not configured, /auth/login returns 503."""
+    """When GOOGLE_CLIENT_ID is not configured, /auth/login returns 503."""
     async def override_redis() -> AsyncGenerator[FakeRedis, None]:
         yield fake_redis
 
     app.dependency_overrides[get_redis] = override_redis
     try:
-        with patch.dict("os.environ", {"GITHUB_CLIENT_ID": ""}):
+        with patch.dict("os.environ", {"GOOGLE_CLIENT_ID": ""}):
             transport = ASGITransport(app=app)
             async with AsyncClient(transport=transport, base_url="http://test") as client:
                 res = await client.get("/auth/login", follow_redirects=False)
-                assert res.status_code == 503
-                assert "not configured" in res.json()["detail"]
+                assert res.status_code == 302
+                assert res.headers["location"].endswith("/login/error?reason=not_configured")
     finally:
         app.dependency_overrides.clear()
 
 
 @pytest.mark.asyncio
 async def test_auth_login_redirect(fake_redis: FakeRedis) -> None:
-    """When GITHUB_CLIENT_ID is set, /auth/login stores state and redirects to GitHub."""
+    """When GOOGLE_CLIENT_ID is set, /auth/login stores state and redirects to Google."""
     async def override_redis() -> AsyncGenerator[FakeRedis, None]:
         yield fake_redis
 
@@ -80,8 +89,8 @@ async def test_auth_login_redirect(fake_redis: FakeRedis) -> None:
         with patch.dict(
             "os.environ",
             {
-                "GITHUB_CLIENT_ID": "test_client_id",
-                "GITHUB_CALLBACK_URL": "http://localhost:8000/auth/callback",
+                "GOOGLE_CLIENT_ID": "test_client_id",
+                "GOOGLE_CALLBACK_URL": "http://localhost:8000/auth/callback",
             },
         ):
             transport = ASGITransport(app=app)
@@ -89,10 +98,11 @@ async def test_auth_login_redirect(fake_redis: FakeRedis) -> None:
                 res = await client.get("/auth/login?redirect_url=/papers/2401.0001", follow_redirects=False)
                 assert res.status_code == 302
                 location = res.headers["location"]
-                assert "https://github.com/login/oauth/authorize" in location
+                assert "https://accounts.google.com/o/oauth2/v2/auth" in location
                 assert "client_id=test_client_id" in location
                 assert "redirect_uri=http%3A%2F%2Flocalhost%3A8000%2Fauth%2Fcallback" in location
                 assert "state=" in location
+                assert "scope=openid+email+profile" in location
 
                 # Verify state was stored in Redis
                 assert len(fake_redis.store) == 1
@@ -111,7 +121,7 @@ async def test_auth_login_prevents_open_redirect(fake_redis: FakeRedis) -> None:
 
     app.dependency_overrides[get_redis] = override_redis
     try:
-        with patch.dict("os.environ", {"GITHUB_CLIENT_ID": "test_client_id"}):
+        with patch.dict("os.environ", {"GOOGLE_CLIENT_ID": "test_client_id"}):
             transport = ASGITransport(app=app)
             async with AsyncClient(transport=transport, base_url="http://test") as client:
                 res = await client.get("/auth/login?redirect_url=https://evil.com", follow_redirects=False)
@@ -124,12 +134,12 @@ async def test_auth_login_prevents_open_redirect(fake_redis: FakeRedis) -> None:
 
 @pytest.mark.asyncio
 async def test_auth_callback_missing_params() -> None:
-    """Missing code or state returns 400 Bad Request."""
+    """Missing code or state sends the browser to the login error page."""
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
-        res = await client.get("/auth/callback")
-        assert res.status_code == 400
-        assert "Missing" in res.json()["detail"]
+        res = await client.get("/auth/callback", follow_redirects=False)
+        assert res.status_code == 302
+        assert res.headers["location"].endswith("/login/error?reason=invalid_request")
 
 
 @pytest.mark.asyncio
@@ -142,9 +152,11 @@ async def test_auth_callback_invalid_state(fake_redis: FakeRedis) -> None:
     try:
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="http://test") as client:
-            res = await client.get("/auth/callback?code=mock_code&state=nonexistent_state")
-            assert res.status_code == 400
-            assert "Invalid or expired" in res.json()["detail"]
+            res = await client.get(
+                "/auth/callback?code=mock_code&state=nonexistent_state", follow_redirects=False
+            )
+            assert res.status_code == 302
+            assert res.headers["location"].endswith("/login/error?reason=invalid_state")
     finally:
         app.dependency_overrides.clear()
 
@@ -165,12 +177,13 @@ async def test_auth_callback_success(fake_redis: FakeRedis, fake_db: AsyncMock) 
     app.dependency_overrides[get_db] = override_db
 
     mock_token_response = MagicMock(status_code=200)
-    mock_token_response.json.return_value = {"access_token": "gho_mock_token_12345"}
+    mock_token_response.json.return_value = {"access_token": "ya29.mock_token_12345"}
 
     mock_user_response = MagicMock(status_code=200)
     mock_user_response.json.return_value = {
-        "id": 998877,
-        "login": "testuser",
+        "sub": "1234567890",
+        "email": "testuser@example.com",
+        "name": "Test User",
     }
 
     mock_http_client = AsyncMock()
@@ -185,8 +198,8 @@ async def test_auth_callback_success(fake_redis: FakeRedis, fake_db: AsyncMock) 
             patch.dict(
                 "os.environ",
                 {
-                    "GITHUB_CLIENT_ID": "test_id",
-                    "GITHUB_CLIENT_SECRET": "test_secret",
+                    "GOOGLE_CLIENT_ID": "test_id",
+                    "GOOGLE_CLIENT_SECRET": "test_secret",
                     "FRONTEND_URL": "http://localhost:3000",
                 },
             ),
@@ -214,7 +227,10 @@ async def test_auth_callback_success(fake_redis: FakeRedis, fake_db: AsyncMock) 
                 session_keys = [k for k in fake_redis.store if k.startswith("session:")]
                 assert len(session_keys) == 1
                 session_data = json.loads(fake_redis.store[session_keys[0]])
-                assert session_data["username"] == "testuser"
+                # Handle comes from the display name, never from the email address.
+                assert session_data["username"] == "test-user"
+                assert "testuser" not in session_data["username"]
+                assert "example.com" not in res.text
                 assert "csrf_token" in session_data
     finally:
         app.dependency_overrides.clear()
@@ -334,3 +350,132 @@ async def test_require_csrf_protection(fake_redis: FakeRedis) -> None:
     finally:
         app.dependency_overrides.clear()
 
+@pytest.mark.parametrize(
+    ("target", "expected"),
+    [
+        (None, "/"),
+        ("", "/"),
+        ("/papers/2401.0001", "/papers/2401.0001"),
+        ("//evil.com/x", "/"),
+        ("/\\evil.com", "/"),
+        ("https://evil.com", "/"),
+        ("http://localhost:3000.evil.com/x", "/"),
+        ("http://localhost:3000@evil.com/x", "/"),
+        ("javascript:alert(1)", "/"),
+        ("http://localhost:3000/papers/1", "http://localhost:3000/papers/1"),
+    ],
+)
+def test_sanitize_redirect_url(target: str | None, expected: str) -> None:
+    """Only site-relative paths or exact frontend-origin URLs survive."""
+    assert sanitize_redirect_url(target, "http://localhost:3000") == expected
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("Test User", "test-user"),
+        ("  Ada   Lovelace!! ", "ada-lovelace"),
+        ("Zoë Ñúñez", "zoe-nunez"),
+        ("李雷", "reader"),
+        ("", "reader"),
+        (None, "reader"),
+        ("!!!", "reader"),
+        ("x" * 80, "x" * 30),
+    ],
+)
+def test_username_base_from_name(name: str | None, expected: str) -> None:
+    assert username_base_from_name(name) == expected
+
+
+@pytest.mark.asyncio
+async def test_allocate_username_is_bounded_when_everything_is_taken() -> None:
+    """Even if every lookup says 'taken', allocation finishes with a random suffix."""
+    taken = MagicMock()
+    taken.first.return_value = (1,)
+    db = AsyncMock()
+    db.execute.return_value = taken
+
+    username = await allocate_username(db, "ada")
+
+    assert username.startswith("ada-")
+    assert len(username) == len("ada-") + 8  # token_hex(4)
+    assert db.execute.await_count == 1 + 5  # base + bounded suffix attempts
+
+
+@pytest.mark.asyncio
+async def test_auth_callback_existing_user_keeps_username(fake_redis: FakeRedis) -> None:
+    """Returning users keep their handle even if their Google display name changed."""
+    fake_redis.store["oauth_state:s1"] = "/"
+    existing = User(id=7, oauth_provider="google", oauth_subject="sub-7", username="ada-1234")
+    found = MagicMock()
+    found.scalar_one_or_none.return_value = existing
+    db = AsyncMock()
+    db.add = MagicMock()
+    db.execute.return_value = found
+
+    token = MagicMock(status_code=200)
+    token.json.return_value = {"access_token": "tok"}
+    profile = MagicMock(status_code=200)
+    profile.json.return_value = {"sub": "sub-7", "name": "Someone Else"}
+    http = AsyncMock()
+    http.post.return_value = token
+    http.get.return_value = profile
+    ctx = AsyncMock()
+    ctx.__aenter__.return_value = http
+
+    async def override_redis() -> AsyncGenerator[FakeRedis, None]:
+        yield fake_redis
+
+    async def override_db() -> AsyncGenerator[AsyncMock, None]:
+        yield db
+
+    app.dependency_overrides[get_redis] = override_redis
+    app.dependency_overrides[get_db] = override_db
+    try:
+        with patch("infall_api.routes.auth.httpx.AsyncClient", return_value=ctx):
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+                res = await c.get("/auth/callback?code=c&state=s1", follow_redirects=False)
+    finally:
+        app.dependency_overrides.clear()
+
+    assert res.status_code == 302
+    db.add.assert_not_called()
+    db.commit.assert_not_called()
+    session = json.loads(next(v for k, v in fake_redis.store.items() if k.startswith("session:")))
+    assert session["username"] == "ada-1234"
+
+
+@pytest.mark.asyncio
+async def test_auth_callback_provider_failure_redirects(fake_redis: FakeRedis) -> None:
+    """A failed token exchange lands on the error page and creates no session."""
+    fake_redis.store["oauth_state:s2"] = "/"
+    token = MagicMock(status_code=401)
+    http = AsyncMock()
+    http.post.return_value = token
+    ctx = AsyncMock()
+    ctx.__aenter__.return_value = http
+
+    async def override_redis() -> AsyncGenerator[FakeRedis, None]:
+        yield fake_redis
+
+    app.dependency_overrides[get_redis] = override_redis
+    try:
+        with patch("infall_api.routes.auth.httpx.AsyncClient", return_value=ctx):
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+                res = await c.get("/auth/callback?code=c&state=s2", follow_redirects=False)
+    finally:
+        app.dependency_overrides.clear()
+
+    assert res.status_code == 302
+    assert res.headers["location"].endswith("/login/error?reason=provider_error")
+    assert not any(k.startswith("session:") for k in fake_redis.store)
+    assert "oauth_state:s2" not in fake_redis.store  # state is single-use even on failure
+
+
+@pytest.mark.asyncio
+async def test_auth_callback_user_denied() -> None:
+    """Cancelling on Google's consent screen maps to reason=denied."""
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+        res = await c.get("/auth/callback?error=access_denied", follow_redirects=False)
+    assert res.status_code == 302
+    assert res.headers["location"].endswith("/login/error?reason=denied")

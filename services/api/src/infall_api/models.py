@@ -1,10 +1,12 @@
 """SQLAlchemy database models for InFall API."""
 
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Identity,
@@ -90,7 +92,7 @@ class User(Base):
 
 
 class Vote(Base):
-    """Upvote model for a paper by a user."""
+    """Vote model for a paper by a user. value: 1 = upvote, -1 = downvote."""
 
     __tablename__ = "votes"
 
@@ -101,6 +103,7 @@ class Vote(Base):
     paper_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("papers.id", ondelete="CASCADE"), nullable=False, index=True
     )
+    value: Mapped[int] = mapped_column(Integer, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -108,7 +111,10 @@ class Vote(Base):
     paper: Mapped["Paper"] = relationship("Paper", back_populates="votes")
     user: Mapped["User"] = relationship("User")
 
-    __table_args__ = (UniqueConstraint("user_id", "paper_id", name="uq_votes_user_paper"),)
+    __table_args__ = (
+        UniqueConstraint("user_id", "paper_id", name="uq_votes_user_paper"),
+        CheckConstraint("value IN (-1, 1)", name="ck_votes_value"),
+    )
 
 
 class Comment(Base):
@@ -124,9 +130,12 @@ class Comment(Base):
         BigInteger, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
     parent_id: Mapped[int | None] = mapped_column(
-        BigInteger, ForeignKey("comments.id", ondelete="CASCADE"), nullable=True
+        BigInteger, ForeignKey("comments.id", ondelete="CASCADE"), nullable=True, index=True
     )
     body: Mapped[str] = mapped_column(Text, nullable=False)
+    # Set when a comment that has replies is deleted: the row stays so the thread
+    # keeps its shape, but the body and author are no longer shown.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now(), index=True
     )
@@ -153,3 +162,12 @@ class SummarizeRequest(Base):
     requested_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now(), index=True
     )
+
+
+class LlmUsage(Base):
+    """Per-UTC-day count of LLM calls, shared by all workers to enforce LLM_DAILY_CAP."""
+
+    __tablename__ = "llm_usage"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    calls: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")

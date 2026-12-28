@@ -1,7 +1,7 @@
 # ADR 0004: Authentication — GitHub OAuth with Server-Side Sessions
 
 ## Status
-Accepted
+Accepted — the provider choice (GitHub) is superseded by [ADR 0006](0006-google-oauth.md); sessions, cookies and CSRF below still apply.
 
 ## Context
 The MVP needs authentication for voting, commenting, and summarizing. The design doc mentions email + OAuth (Google/GitHub). For MVP simplicity, we use a single OAuth provider.

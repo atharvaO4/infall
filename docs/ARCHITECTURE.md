@@ -25,8 +25,7 @@ InFall provides a research paper feed pipeline: arXiv ingestion → AI summariza
                     ┌──────────────┐
                     │  API Service │
                     │  (FastAPI)   │
-                    │  GET /health │
-                    │  GET /papers │
+                    │  REST + auth │
                     └──────┬───────┘
                            │ (HTTP/JSON + CORS)
                            ▼
@@ -53,51 +52,58 @@ InFall provides a research paper feed pipeline: arXiv ingestion → AI summariza
 - Featured job CLI (`infall_processing.featured` / `make featured`): selects top N unsummarized papers, marks them as featured & pending, and publishes `summarize.requested` events
 - Isolates LLM interactions behind provider-neutral adapter (`llm_adapter.py`) per ADR 0002
 - Neutral environment variables: `LLM_API_KEY`, `LLM_MODEL`, `LLM_DAILY_CAP`, `LLM_BASE_URL`
+- Enforces `LLM_DAILY_CAP` (default 200 calls per UTC day, shared by all workers) through an atomic upsert on the `llm_usage` table before each LLM call; when the budget is spent the paper is marked `failed` (ADR 0008)
 - Entry points:
   - `python -m infall_processing.main` (or `make worker`)
   - `python -m infall_processing.featured` (or `make featured`)
 
 ### API (`services/api`)
-- FastAPI application on port 8000
+- FastAPI application on port 8000. Closes its Redis client and DB pool on shutdown (lifespan).
 - Endpoints:
   - `GET /health` → `{"status": "ok"}`
-  - `GET /papers?sort=new|hot&limit=25&offset=0` → paginated list of papers with vote/comment counts and hot ranking
-  - `GET /papers/{arxiv_id}` → detail view with metadata and full abstract
-  - `GET /auth/login` → initiates GitHub OAuth authorization redirect with sanitized `redirect_url`
-  - `GET /auth/callback` → exchanges code for token, upserts `User`, creates Redis session, sets `infall_session` and `infall_csrf` cookies, redirects to frontend
+  - `GET /papers?sort=new|hot&category=<arXiv code>&limit=25&offset=0` → paginated papers with `vote_score`, `up_count`, `down_count`, `comment_count`, and the viewer's `user_vote_direction`; optional category filter (validated against the arXiv code pattern, uses array containment `@>`)
+  - `GET /categories` → the 12 most common categories with paper counts (feed filters)
+  - `GET /papers/{arxiv_id}` → detail view with metadata, full abstract, summary fields
+  - `GET /auth/login` → redirects to Google with a single-use `state` (10 min) and a sanitized post-login path
+  - `GET /auth/callback` → exchanges the code, fetches the Google profile, creates the user on first sign-in (username from display name, never email), creates the Redis session, sets cookies, redirects to the frontend. Every failure redirects to `/login/error?reason=<code>` (ADR 0006)
   - `POST /auth/logout` → destroys session in Redis, clears cookies
-  - `GET /me` → returns current authenticated user info (`CurrentUserResponse`) or 401 Unauthorized
-  - `POST /papers/{arxiv_id}/vote` → toggles upvote on/off for authenticated user; returns updated vote status and count
-  - `GET /papers/{arxiv_id}/comments` → lists flat comments for paper; flags comments authored by the current user (`is_own`)
-  - `POST /papers/{arxiv_id}/comments` → creates new comment on paper; requires login + CSRF token
-  - `DELETE /comments/{comment_id}` → deletes comment owned by current user; requires login + CSRF token
-  - `POST /papers/{arxiv_id}/summarize` → requests on-demand summarization; requires login + CSRF token; atomic conditional claim prevents duplicate runs; per-user 24h rate limiting (default 10 requests); publishes `summarize.requested` event
+  - `GET /me` (and `GET /auth/me`) → current user or 401
+  - `POST /papers/{arxiv_id}/vote?direction=up|down` → cast, flip or clear a vote; race-safe single statements (ADR 0007)
+  - `GET /papers/{arxiv_id}/comments` → all comments oldest-first (default 500, max 1000); deleted comments with replies come back as tombstones (`is_deleted`, no author/body); `total` counts visible comments
+  - `POST /papers/{arxiv_id}/comments` → create a comment or reply (`parent_id`); 1–5000 chars after trimming; at most `COMMENT_RATE_LIMIT` (default 20) per user per 10 minutes (429); login + CSRF
+  - `DELETE /comments/{comment_id}` → owner only; soft delete if it has replies, hard delete otherwise; login + CSRF
+  - `POST /papers/{arxiv_id}/summarize` → on-demand summarization; login + CSRF; atomic conditional claim; per-user 24h limit (default 10). The event is published off the event loop; if publishing fails the claim is released (`failed`), the request is refunded and 503 is returned
 - Authentication & Sessions:
   - Server-side Redis sessions (`session:{session_id}`) with 7-day TTL
-  - Session cookie (`infall_session`): `HttpOnly`, `SameSite=Lax`, `Path=/`
-  - CSRF cookie (`infall_csrf`): JS-readable, `SameSite=Lax`, `Path=/`, validated against session via `require_csrf` on mutating requests
-- CORS middleware allowlisting frontend origins
+  - Session cookie (`infall_session`): `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` when `COOKIE_SECURE=true`
+  - CSRF cookie (`infall_csrf`): JS-readable, validated against the session (`X-CSRF-Token`) by `require_csrf` on mutating requests
+- CORS: origins from `CORS_ORIGINS`; methods `GET, POST, DELETE, OPTIONS`; headers `Content-Type, X-CSRF-Token`
+- Shared SQL building blocks (vote totals, visible comment counts) live in `infall_api/queries.py`
 - Owns Alembic migrations
 
 ### Web Frontend (`web/`)
-- Next.js 14 (App Router) + TypeScript strict mode + Tailwind CSS
-- Design tokens defined as CSS custom properties in `web/styles/tokens.css` per ADR 0003 and Rule 14
-- System font stack, neutral grays, single accent color (`#2563eb`), light mode only
-- Pages & Components:
-  - `/feed` — sort tabs (Hot, New), paper cards with vote/comment counts and featured badge, pagination controls
-  - `/papers/[arxiv_id]` — paper detail view with original abstract, links to arXiv/PDF, interactive `VoteButton`, `CommentSection`, and dynamic `SummarySection`
-  - `SummarySection` — client component displaying AI summary when ready, on-demand "Summarize Paper" button when none, "Summarizing..." with 3s auto-polling when pending, and retry button when failed
-  - `Header` & `UserNav` — dynamic auth state displaying "Log in with GitHub" when unauthenticated, and `{username}` + "Log out" button with CSRF handling when logged in
-  - `VoteButton` — toggle upvote button with optimistic/confirmed state and auth redirect on anonymous click
-  - `CommentSection` — discussion thread with creation form, character counter, delete option for own comments, and login prompt for anonymous visitors
+- Next.js 14 (App Router) + TypeScript strict mode + Tailwind CSS; design tokens in `web/styles/tokens.css` (ADR 0003): system fonts, neutral grays, one accent, light mode only
+- Data access:
+  - `lib/server-api.ts` — used by server components; forwards the visitor's `infall_session` cookie so server-rendered pages show the signed-in header and the viewer's own votes. `API_INTERNAL_URL` can override the API address on the server
+  - `lib/api.ts` — browser client; sends cookies and the CSRF header; throws `ApiError` with the HTTP status
+- Pages:
+  - `/feed` — Hot/New tabs, category filter chips (from `/categories`), paper cards with inline voting, comment counts, featured label, pagination that keeps sort and category
+  - `/papers/[arxiv_id]` — metadata, links, voting, `SummarySection`, abstract, `CommentSection`; page title and description from the paper
+  - `/about` — what InFall is, how summaries are made, what account data is stored, arXiv acknowledgement
+  - `/login/error` — human-readable sign-in failure for each API reason code
+  - `not-found` and `error` boundaries for missing papers and API outages
+- Components:
+  - `Header` (server) + `UserNav` (client) — signed-in state rendered on the server, no loading flash
+  - `VoteButton` — up/down/clear with counts and net score; redirects to Google sign-in on 401
+  - `SummarySection` — shows the summary, requests one, polls every 3 s while pending and stops after 2 minutes with a message instead of polling forever
+  - `CommentSection` — threaded discussion built client-side; replies and deletes update in place without reloading; tombstones without remaining replies are hidden; indentation stops after 4 levels
 
 ## Shared Packages
 
 ### `packages/shared-python`
 - `PaperDiscoveredEvent` — Pydantic model for ingestion event (versioned, frozen)
 - `SummarizeRequestedEvent` — Pydantic model for summarization request event (versioned, frozen)
-- `event_bus` — SNS/SQS event publishing, queue creation, policy configuration, and message consumption
-- `event_bus` — SNS/SQS setup, publish, consume helpers
+- `event_bus` — SNS/SQS setup (topics, queues, policies), publish and consume helpers
 
 ## Database
 
@@ -111,8 +117,17 @@ PostgreSQL 16 with pgvector extension.
    - `votes`: `id`, `user_id`, `paper_id`, `created_at`.
    - `comments`: `id`, `paper_id`, `user_id`, `parent_id`, `body`, `created_at`, `updated_at`.
    - `summarize_requests`: `id`, `user_id`, `paper_id`, `requested_at`.
+3. `d43093e349df_add_vote_value_column_for_up_down_votes.py`: `votes.value` (existing votes became `1`).
+4. `cb0cb660e2f2_vote_check_comment_soft_delete_llm_usage.py`:
+   - `ck_votes_value` check constraint (`value IN (-1, 1)`).
+   - `comments.deleted_at` and index `ix_comments_parent_id`.
+   - `llm_usage`: `day` (PK), `calls`.
 
-## Hot Ranking Formula (ADR 0005)
+## Hot Ranking Formula (ADR 0005, amended by ADR 0007)
 Computed at query time in PostgreSQL:
-$$\text{score} = \frac{\text{votes}}{(\text{age\_hours} + 2)^{1.5}}$$
-where `age_hours` is hours since `submitted_date`. Ties broken by newest `submitted_date`.
+
+```
+hot = vote_score / (age_hours + 2) ^ 1.5      -- vote_score = upvotes - downvotes
+```
+
+`age_hours` is hours since `submitted_date` (clamped at 0). Ties broken by newest `submitted_date`, then id.
