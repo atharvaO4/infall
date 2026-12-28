@@ -1,8 +1,13 @@
 """Pydantic schemas for InFall API request and response models."""
 
 from datetime import datetime
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
+
+COMMENT_BODY_MAX_LENGTH = 5000
+
+VoteDirectionOut = Literal["up", "down"]
 
 
 class PaperListItem(BaseModel):
@@ -24,9 +29,11 @@ class PaperListItem(BaseModel):
     summary_status: str
     is_featured: bool
     source_type: str = "arxiv"
-    vote_count: int = 0
+    vote_score: int = 0
+    up_count: int = 0
+    down_count: int = 0
     comment_count: int = 0
-    user_has_voted: bool = False
+    user_vote_direction: VoteDirectionOut | None = None
 
 
 class PaperDetail(PaperListItem):
@@ -47,6 +54,20 @@ class PaperListResponse(BaseModel):
     limit: int
     offset: int
     sort: str
+    category: str | None = None
+
+
+class CategoryCount(BaseModel):
+    """A category and how many papers carry it."""
+
+    category: str
+    paper_count: int
+
+
+class CategoriesResponse(BaseModel):
+    """Most common categories, most papers first."""
+
+    categories: list[CategoryCount]
 
 
 class CurrentUserResponse(BaseModel):
@@ -61,7 +82,10 @@ class VoteResponse(BaseModel):
     """Response after toggling a vote."""
 
     voted: bool
-    vote_count: int
+    vote_direction: VoteDirectionOut | None = None
+    vote_score: int = 0  # upvotes minus downvotes
+    up_count: int = 0
+    down_count: int = 0
 
 
 class CommentOut(BaseModel):
@@ -71,18 +95,20 @@ class CommentOut(BaseModel):
 
     id: int
     paper_id: int
-    user_id: int
-    username: str
+    user_id: int | None
+    username: str | None
     parent_id: int | None = None
     body: str
     created_at: datetime
     is_own: bool = False
+    is_deleted: bool = False
 
 
 class CommentCreateRequest(BaseModel):
     """Request body for creating a comment."""
 
-    body: str
+    # Bound the raw size before trimming; the route enforces the trimmed limits.
+    body: str = Field(max_length=COMMENT_BODY_MAX_LENGTH * 2)
     parent_id: int | None = None
 
 
@@ -101,4 +127,3 @@ class SummarizeResponse(BaseModel):
     hook: str | None = None
     summary: str | None = None
     message: str
-

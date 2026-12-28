@@ -58,7 +58,7 @@ async def test_list_comments_paper_not_found() -> None:
     """Listing comments for nonexistent paper returns 404."""
     mock_db = AsyncMock()
     mock_res = MagicMock()
-    mock_res.first.return_value = None
+    mock_res.scalar.return_value = None
     mock_db.execute.return_value = mock_res
 
     async def override_db() -> AsyncGenerator[AsyncMock, None]:
@@ -83,7 +83,7 @@ async def test_list_comments_success(fake_redis: FakeRedis) -> None:
     mock_db = AsyncMock()
     # 1. Paper exists (id=10)
     mock_paper = MagicMock()
-    mock_paper.first.return_value = (10,)
+    mock_paper.scalar.return_value = 10
 
     # 2. Total count -> 2
     mock_count = MagicMock()
@@ -204,8 +204,10 @@ async def test_create_comment_success(fake_redis: FakeRedis) -> None:
 
     # Paper lookup -> found paper id=10
     mock_paper = MagicMock()
-    mock_paper.first.return_value = (10,)
-    mock_db.execute.return_value = mock_paper
+    mock_paper.scalar.return_value = 10
+    recent_count = MagicMock()
+    recent_count.scalar.return_value = 0  # under the rate limit
+    mock_db.execute.side_effect = [recent_count, mock_paper]
 
     async def override_redis() -> AsyncGenerator[FakeRedis, None]:
         yield fake_redis
@@ -283,11 +285,13 @@ async def test_delete_comment_success(fake_redis: FakeRedis) -> None:
     mock_db.delete = AsyncMock()
     mock_db.commit = AsyncMock()
 
-    # Comment exists and owned by user_id=1 (Alice)
+    # Comment exists, owned by user_id=1 (Alice), and has no replies
     comment = make_comment(id=5, user_id=1)
     mock_res = MagicMock()
     mock_res.scalar_one_or_none.return_value = comment
-    mock_db.execute.return_value = mock_res
+    no_replies = MagicMock()
+    no_replies.first.return_value = None
+    mock_db.execute.side_effect = [mock_res, no_replies]
 
     async def override_redis() -> AsyncGenerator[FakeRedis, None]:
         yield fake_redis
@@ -311,3 +315,158 @@ async def test_delete_comment_success(fake_redis: FakeRedis) -> None:
             mock_db.commit.assert_called_once()
     finally:
         app.dependency_overrides.clear()
+
+
+async def _delete_as_alice(fake_redis: FakeRedis, mock_db: AsyncMock, comment_id: int) -> int:
+    session_id, csrf_token = await create_session(fake_redis, user_id=1, username="alice")
+
+    async def override_redis() -> AsyncGenerator[FakeRedis, None]:
+        yield fake_redis
+
+    async def override_db() -> AsyncGenerator[AsyncMock, None]:
+        yield mock_db
+
+    app.dependency_overrides[get_redis] = override_redis
+    app.dependency_overrides[get_db] = override_db
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test",
+            cookies={"infall_session": session_id},
+            headers={"X-CSRF-Token": csrf_token},
+        ) as client:
+            res = await client.delete(f"/comments/{comment_id}")
+            return res.status_code
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_delete_comment_with_replies_is_soft_deleted(fake_redis: FakeRedis) -> None:
+    """A comment with replies keeps its row (so replies survive) but loses its body."""
+    comment = make_comment(id=5, user_id=1, body="original text")
+    found = MagicMock()
+    found.scalar_one_or_none.return_value = comment
+    has_reply = MagicMock()
+    has_reply.first.return_value = (6,)
+
+    mock_db = AsyncMock()
+    mock_db.delete = AsyncMock()
+    mock_db.execute.side_effect = [found, has_reply]
+
+    assert await _delete_as_alice(fake_redis, mock_db, 5) == 204
+    mock_db.delete.assert_not_called()
+    assert comment.body == ""
+    assert comment.deleted_at is not None
+    mock_db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_delete_already_deleted_comment_is_404(fake_redis: FakeRedis) -> None:
+    """Deleting a tombstone again is a 404, not a second write."""
+    comment = make_comment(id=5, user_id=1)
+    comment.deleted_at = datetime(2026, 1, 2, tzinfo=timezone.utc)
+    found = MagicMock()
+    found.scalar_one_or_none.return_value = comment
+    mock_db = AsyncMock()
+    mock_db.execute.return_value = found
+
+    assert await _delete_as_alice(fake_redis, mock_db, 5) == 404
+    mock_db.commit.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_list_comments_hides_deleted_body_and_author() -> None:
+    """Soft-deleted comments are listed as tombstones without body or author."""
+    alive = make_comment(id=1, user_id=1, body="hello")
+    dead = make_comment(id=2, user_id=2, body="should never be shown", parent_id=None)
+    dead.deleted_at = datetime(2026, 1, 2, tzinfo=timezone.utc)
+    reply = make_comment(id=3, user_id=1, body="reply", parent_id=2)
+
+    paper = MagicMock()
+    paper.scalar.return_value = 10
+    count = MagicMock()
+    count.scalar.return_value = 2
+    rows = MagicMock()
+    rows.all.return_value = [(alive, "alice"), (dead, "bob"), (reply, "alice")]
+    mock_db = AsyncMock()
+    mock_db.execute.side_effect = [paper, count, rows]
+
+    async def override_db() -> AsyncGenerator[AsyncMock, None]:
+        yield mock_db
+
+    app.dependency_overrides[get_db] = override_db
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            res = await client.get("/papers/2401.0001/comments")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert res.status_code == 200
+    data = res.json()
+    assert data["total"] == 2
+    tombstone = data["comments"][1]
+    assert tombstone["is_deleted"] is True
+    assert tombstone["body"] == ""
+    assert tombstone["username"] is None
+    assert tombstone["user_id"] is None
+    assert data["comments"][2]["parent_id"] == 2
+    assert "should never be shown" not in res.text
+
+
+@pytest.mark.asyncio
+async def test_create_comment_rejects_oversized_payload_early(fake_redis: FakeRedis) -> None:
+    """Bodies far beyond the limit are rejected by schema validation (422)."""
+    session_id, csrf_token = await create_session(fake_redis, user_id=1, username="alice")
+
+    async def override_redis() -> AsyncGenerator[FakeRedis, None]:
+        yield fake_redis
+
+    app.dependency_overrides[get_redis] = override_redis
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test",
+            cookies={"infall_session": session_id},
+            headers={"X-CSRF-Token": csrf_token},
+        ) as client:
+            res = await client.post(
+                "/papers/2401.0001/comments", json={"body": "x" * 20_001}
+            )
+            assert res.status_code == 422
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_create_comment_rate_limited(fake_redis: FakeRedis) -> None:
+    """Too many comments in 10 minutes returns 429 before anything is written."""
+    session_id, csrf_token = await create_session(fake_redis, user_id=1, username="alice")
+    recent_count = MagicMock()
+    recent_count.scalar.return_value = 20
+    mock_db = AsyncMock()
+    mock_db.add = MagicMock()
+    mock_db.execute.return_value = recent_count
+
+    async def override_redis() -> AsyncGenerator[FakeRedis, None]:
+        yield fake_redis
+
+    async def override_db() -> AsyncGenerator[AsyncMock, None]:
+        yield mock_db
+
+    app.dependency_overrides[get_redis] = override_redis
+    app.dependency_overrides[get_db] = override_db
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test",
+            cookies={"infall_session": session_id},
+            headers={"X-CSRF-Token": csrf_token},
+        ) as client:
+            res = await client.post("/papers/2401.0001/comments", json={"body": "hi"})
+    finally:
+        app.dependency_overrides.clear()
+
+    assert res.status_code == 429
+    mock_db.add.assert_not_called()
+    mock_db.commit.assert_not_called()
