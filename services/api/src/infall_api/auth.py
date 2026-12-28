@@ -74,13 +74,9 @@ async def store_oauth_state(redis: aioredis.Redis, state: str, redirect_url: str
 
 async def validate_and_consume_oauth_state(redis: aioredis.Redis, state: str) -> str | None:
     """Validate and atomically consume an OAuth state token. Returns redirect_url if valid."""
-    key = f"oauth_state:{state}"
-    # Redis GETDEL (atomically get and delete)
-    val = await redis.get(key)
-    if val is not None:
-        await redis.delete(key)
-        return str(val)
-    return None
+    # GETDEL is atomic, so a state token can never be redeemed twice.
+    val = await redis.getdel(f"oauth_state:{state}")
+    return str(val) if val is not None else None
 
 
 def set_session_cookies(
