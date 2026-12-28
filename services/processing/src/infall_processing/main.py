@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import os
 import signal
 from typing import Any
 
@@ -17,10 +18,15 @@ from shared_python.events.summarize import SummarizeRequestedEvent
 from infall_processing.database import (
     async_session_maker,
     get_paper_by_arxiv_id,
+    reserve_llm_call,
     update_paper_summary_failure,
     update_paper_summary_success,
 )
-from infall_processing.llm_adapter import LLMAdapter
+from infall_processing.llm_adapter import (
+    DEFAULT_DAILY_CAP,
+    LLM_DAILY_CAP_ENV,
+    LLMAdapter,
+)
 
 # Configure logging
 logging.basicConfig(
@@ -28,6 +34,14 @@ logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
 )
 logger = logging.getLogger(__name__)
+
+
+def get_llm_daily_cap() -> int:
+    """Global LLM calls allowed per UTC day across all workers (LLM_DAILY_CAP)."""
+    try:
+        return int(os.environ.get(LLM_DAILY_CAP_ENV, str(DEFAULT_DAILY_CAP)))
+    except ValueError:
+        return DEFAULT_DAILY_CAP
 
 
 class ProcessingService:
@@ -102,7 +116,17 @@ class ProcessingService:
                 logger.info(f"Paper '{event.arxiv_id}' already has ready summary. Skipping.")
                 return
 
-            # Call LLM adapter
+            if self.llm_adapter.is_configured and not await reserve_llm_call(
+                session, get_llm_daily_cap()
+            ):
+                # Budget spent: fail fast so the reader can retry tomorrow, rather
+                # than leaving the paper "pending" with nobody working on it.
+                await update_paper_summary_failure(session=session, arxiv_id=paper.arxiv_id)
+                logger.warning(
+                    "LLM daily cap reached; not summarizing paper '%s'", event.arxiv_id
+                )
+                return
+
             result = await self.llm_adapter.summarize(title=paper.title, abstract=paper.abstract)
 
             if result.success and result.hook and result.summary:

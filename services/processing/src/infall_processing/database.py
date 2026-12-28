@@ -1,11 +1,12 @@
 """Database utilities for processing service."""
 
 import os
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    Date,
     DateTime,
     Identity,
     Integer,
@@ -15,6 +16,7 @@ from sqlalchemy import (
     select,
     update,
 )
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -56,6 +58,40 @@ class Paper(Base):
         default=func.now(),
         onupdate=func.now(),
     )
+
+
+class LlmUsage(Base):
+    """Per-UTC-day LLM call counter (schema owned by the API's Alembic migrations)."""
+
+    __tablename__ = "llm_usage"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    calls: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+async def reserve_llm_call(session: AsyncSession, daily_cap: int) -> bool:
+    """Atomically take one LLM call from today's (UTC) budget.
+
+    Returns False once `daily_cap` calls have been reserved today. A single
+    INSERT .. ON CONFLICT DO UPDATE .. WHERE statement makes this safe when
+    several workers run at once.
+    """
+    if daily_cap <= 0:
+        return False
+    today = func.timezone("UTC", func.now()).cast(Date)
+    stmt = (
+        insert(LlmUsage)
+        .values(day=today, calls=1)
+        .on_conflict_do_update(
+            index_elements=[LlmUsage.day],
+            set_={"calls": LlmUsage.calls + 1},
+            where=LlmUsage.calls < daily_cap,
+        )
+        .returning(LlmUsage.calls)
+    )
+    reserved = (await session.execute(stmt)).first() is not None
+    await session.commit()
+    return reserved
 
 
 async def get_paper_by_arxiv_id(session: AsyncSession, arxiv_id: str) -> Paper | None:

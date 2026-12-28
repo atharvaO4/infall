@@ -1,12 +1,22 @@
 """Tests for processing service."""
 
+from collections.abc import Iterator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from infall_processing.llm_adapter import LLMAdapter, SummaryResult
-from infall_processing.main import ProcessingService
+from infall_processing.llm_adapter import DEFAULT_DAILY_CAP, LLMAdapter, SummaryResult
+from infall_processing.main import ProcessingService, get_llm_daily_cap
 from shared_python.events.paper import PaperDiscoveredEvent
 from shared_python.events.summarize import SummarizeRequestedEvent
+
+
+
+@pytest.fixture(autouse=True)
+def llm_budget_available() -> Iterator[AsyncMock]:
+    """Unit tests never touch Postgres: grant the daily LLM budget by default."""
+    with patch("infall_processing.main.reserve_llm_call", new_callable=AsyncMock) as mock_reserve:
+        mock_reserve.return_value = True
+        yield mock_reserve
 
 
 def test_processing_service_import() -> None:
@@ -166,3 +176,36 @@ async def test_process_summarize_failure() -> None:
             session=mock_fail.call_args.kwargs["session"],
             arxiv_id="2609.33333",
         )
+
+
+@pytest.mark.asyncio
+async def test_process_summarize_daily_cap_reached(llm_budget_available: AsyncMock) -> None:
+    """When the daily LLM budget is spent the paper is failed and the LLM is not called."""
+    llm_budget_available.return_value = False
+    mock_llm = MagicMock(spec=LLMAdapter)
+    mock_llm.is_configured = True
+    mock_llm.summarize = AsyncMock()
+
+    service = ProcessingService(llm_adapter=mock_llm)
+    event = SummarizeRequestedEvent(arxiv_id="2609.44444", is_featured=False)
+
+    mock_paper = MagicMock()
+    mock_paper.arxiv_id = "2609.44444"
+    mock_paper.summary_status = "pending"
+
+    with patch("infall_processing.main.get_paper_by_arxiv_id", new_callable=AsyncMock) as mock_get, \
+         patch("infall_processing.main.update_paper_summary_failure", new_callable=AsyncMock) as mock_fail:
+        mock_get.return_value = mock_paper
+        await service.process_summarize_event(event)
+
+    mock_llm.summarize.assert_not_awaited()
+    mock_fail.assert_awaited_once()
+    assert mock_fail.call_args.kwargs["arxiv_id"] == "2609.44444"
+
+
+def test_get_llm_daily_cap_parsing() -> None:
+    """LLM_DAILY_CAP falls back to the default when unset or malformed."""
+    with patch.dict("os.environ", {"LLM_DAILY_CAP": "7"}):
+        assert get_llm_daily_cap() == 7
+    with patch.dict("os.environ", {"LLM_DAILY_CAP": "lots"}):
+        assert get_llm_daily_cap() == DEFAULT_DAILY_CAP
