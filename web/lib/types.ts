@@ -1,5 +1,9 @@
 /** TypeScript types matching InFall API schemas */
 
+export type SummaryStatus = "none" | "pending" | "ready" | "failed";
+export type VoteDirection = "up" | "down";
+export type FeedSort = "hot" | "new";
+
 export interface PaperListItem {
   id: number;
   arxiv_id: string;
@@ -12,12 +16,14 @@ export interface PaperListItem {
   doi: string | null;
   hook: string | null;
   summary: string | null;
-  summary_status: "none" | "pending" | "ready" | "failed";
+  summary_status: SummaryStatus;
   is_featured: boolean;
   source_type: string;
-  vote_count: number;
+  vote_score: number;
+  up_count: number;
+  down_count: number;
   comment_count: number;
-  user_has_voted: boolean;
+  user_vote_direction: VoteDirection | null;
 }
 
 export interface PaperDetail extends PaperListItem {
@@ -33,7 +39,17 @@ export interface PaperListResponse {
   total: number;
   limit: number;
   offset: number;
-  sort: "new" | "hot";
+  sort: FeedSort;
+  category: string | null;
+}
+
+export interface CategoryCount {
+  category: string;
+  paper_count: number;
+}
+
+export interface CategoriesResponse {
+  categories: CategoryCount[];
 }
 
 export interface User {
@@ -44,18 +60,23 @@ export interface User {
 
 export interface VoteResponse {
   voted: boolean;
-  vote_count: number;
+  vote_direction: VoteDirection | null;
+  vote_score: number;
+  up_count: number;
+  down_count: number;
 }
 
 export interface CommentItem {
   id: number;
   paper_id: number;
-  user_id: number;
-  username: string;
+  /** null when the comment was deleted but kept for its replies */
+  user_id: number | null;
+  username: string | null;
   parent_id: number | null;
   body: string;
   created_at: string;
   is_own: boolean;
+  is_deleted: boolean;
 }
 
 export interface CommentsResponse {
@@ -65,7 +86,7 @@ export interface CommentsResponse {
 
 export interface SummarizeResponse {
   arxiv_id: string;
-  summary_status: "none" | "pending" | "ready" | "failed";
+  summary_status: SummaryStatus;
   hook: string | null;
   summary: string | null;
   message: string | null;

@@ -1,45 +1,24 @@
 import Link from "next/link";
+import { getCurrentUser } from "@/lib/server-api";
 import { UserNav } from "./UserNav";
 
-interface HeaderProps {
-  currentSort?: "hot" | "new";
-}
+/** Site header. Server-rendered, so the signed-in state shows without a loading flash. */
+export async function Header() {
+  const user = await getCurrentUser();
 
-export function Header({ currentSort }: HeaderProps) {
   return (
-    <header className="border-b border-gray-200 pb-4 mb-6">
-      <div className="flex items-center justify-between">
-        <div className="flex items-baseline space-x-4">
-          <Link href="/feed" className="text-xl font-bold text-gray-900 no-underline">
-            InFall
-          </Link>
-          <span className="text-xs text-gray-500">Research Paper Feed</span>
-        </div>
-        <nav aria-label="User navigation" className="text-sm">
-          <UserNav />
-        </nav>
+    <header className="border-b border-gray-200 pb-4 mb-6 flex items-center justify-between gap-4">
+      <div className="flex items-baseline gap-3">
+        <Link href="/feed" className="text-xl font-bold text-gray-900 no-underline">
+          InFall
+        </Link>
+        <span className="text-xs text-gray-500">New research, explained</span>
       </div>
-      <nav aria-label="Feed sorting" className="mt-4 flex space-x-4 text-sm">
-        <Link
-          href="/feed?sort=hot"
-          className={`no-underline px-2 py-1 rounded ${
-            currentSort === "hot"
-              ? "font-semibold bg-gray-100 text-gray-900"
-              : "text-gray-600 hover:text-gray-900"
-          }`}
-        >
-          Hot
+      <nav aria-label="Account" className="flex items-center gap-4 text-sm">
+        <Link href="/about" className="text-gray-600 hover:text-gray-900 no-underline">
+          About
         </Link>
-        <Link
-          href="/feed?sort=new"
-          className={`no-underline px-2 py-1 rounded ${
-            currentSort === "new"
-              ? "font-semibold bg-gray-100 text-gray-900"
-              : "text-gray-600 hover:text-gray-900"
-          }`}
-        >
-          New
-        </Link>
+        <UserNav user={user} />
       </nav>
     </header>
   );

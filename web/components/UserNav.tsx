@@ -1,64 +1,45 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { fetchMe, getLoginUrl, logout } from "../lib/api";
-import type { User } from "../lib/types";
+import { useState } from "react";
+import { logout, redirectToLogin } from "@/lib/api";
+import type { User } from "@/lib/types";
 
-export function UserNav() {
-  const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let mounted = true;
-    fetchMe()
-      .then((data) => {
-        if (mounted) {
-          setUser(data);
-          setLoading(false);
-        }
-      })
-      .catch(() => {
-        if (mounted) {
-          setUser(null);
-          setLoading(false);
-        }
-      });
-    return () => {
-      mounted = false;
-    };
-  }, []);
+export function UserNav({ user }: { user: User | null }) {
+  const [busy, setBusy] = useState(false);
 
   async function handleLogout() {
-    await logout();
-    setUser(null);
-    window.location.reload();
+    setBusy(true);
+    try {
+      await logout();
+    } finally {
+      // Reload either way: the server re-reads the session cookie.
+      window.location.reload();
+    }
   }
 
-  if (loading) {
-    return <span className="text-xs text-gray-400">Loading...</span>;
-  }
-
-  if (user && user.logged_in) {
+  if (!user) {
     return (
-      <div className="flex items-center space-x-3 text-sm">
-        <span className="text-gray-700 font-medium">{user.username}</span>
-        <button
-          type="button"
-          onClick={handleLogout}
-          className="border border-gray-300 px-2 py-1 rounded hover:bg-gray-100 text-gray-700 text-xs"
-        >
-          Log out
-        </button>
-      </div>
+      <button
+        type="button"
+        onClick={redirectToLogin}
+        className="border border-gray-300 px-3 py-1 rounded text-sm text-gray-700 bg-white hover:bg-gray-100"
+      >
+        Log in with Google
+      </button>
     );
   }
 
   return (
-    <a
-      href={getLoginUrl()}
-      className="text-gray-700 hover:text-gray-900 no-underline border border-gray-300 px-3 py-1 rounded text-sm"
-    >
-      Log in with GitHub
-    </a>
+    <div className="flex items-center gap-3">
+      <span className="text-gray-700 font-medium">{user.username}</span>
+      <button
+        type="button"
+        onClick={handleLogout}
+        disabled={busy}
+        className="border border-gray-300 px-2 py-1 rounded text-xs text-gray-700 bg-white hover:bg-gray-100 disabled:text-gray-400"
+      >
+        {busy ? "Logging out…" : "Log out"}
+      </button>
+    </div>
   );
 }
