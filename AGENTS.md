@@ -55,3 +55,4 @@ infall/
 - [x] Phase 3 — Votes and comments
 - [x] Phase 4 — Summaries (hybrid flow, worker, featured job, UI)
 - [x] Phase 5 — Hardening and handoff
+- [x] Phase 6 — Product completion (Google sign-in, up/down votes, threaded comments, categories, LLM cap, web polish)
