@@ -22,7 +22,7 @@ export function UserNav({ user }: { user: User | null }) {
       <button
         type="button"
         onClick={redirectToLogin}
-        className="border border-gray-300 px-3 py-1 rounded text-sm text-gray-700 bg-white hover:bg-gray-100"
+        className="px-5 py-2 rounded-full text-sm font-semibold bg-cream text-cream-on transition-colors hover:bg-cream-hover"
       >
         Log in with Google
       </button>
@@ -31,12 +31,18 @@ export function UserNav({ user }: { user: User | null }) {
 
   return (
     <div className="flex items-center gap-3">
-      <span className="text-gray-700 font-medium">{user.username}</span>
+      <span
+        aria-hidden="true"
+        className="w-10 h-10 rounded-full border border-line-strong bg-surface-raised text-ink text-sm font-semibold flex items-center justify-center"
+      >
+        {user.username.charAt(0).toUpperCase()}
+      </span>
+      <span className="sr-only sm:not-sr-only text-sm text-ink font-medium">{user.username}</span>
       <button
         type="button"
         onClick={handleLogout}
         disabled={busy}
-        className="border border-gray-300 px-2 py-1 rounded text-xs text-gray-700 bg-white hover:bg-gray-100 disabled:text-gray-400"
+        className="px-4 py-2 rounded-full text-xs font-medium text-ink-muted border border-line transition-colors hover:text-ink hover:border-line-strong disabled:text-ink-faint"
       >
         {busy ? "Logging out…" : "Log out"}
       </button>

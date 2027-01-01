@@ -5,8 +5,8 @@ export const metadata: Metadata = { title: "About" };
 
 export default function AboutPage() {
   return (
-    <article className="space-y-6 text-sm text-gray-800 leading-relaxed">
-      <h1 className="text-xl font-bold text-gray-900">About InFall</h1>
+    <article className="space-y-6 text-base text-ink-soft leading-relaxed">
+      <h1 className="text-3xl font-bold tracking-tight text-ink">About InFall</h1>
 
       <p>
         Hundreds of new papers appear on arXiv every day. InFall helps you find the ones worth
@@ -15,7 +15,7 @@ export default function AboutPage() {
       </p>
 
       <section className="space-y-2">
-        <h2 className="text-base font-bold text-gray-900">How it works</h2>
+        <h2 className="text-lg font-bold text-ink">How it works</h2>
         <ul className="list-disc pl-5 space-y-1">
           <li>New papers are collected from arXiv as they are announced.</li>
           <li>
@@ -24,15 +24,15 @@ export default function AboutPage() {
             with everyone.
           </li>
           <li>
-            <strong>Hot</strong> ranks papers by votes, with newer papers favoured.{" "}
-            <strong>New</strong> shows the latest submissions first.
+            <strong className="text-ink">Hot</strong> ranks papers by votes, with newer papers favoured.{" "}
+            <strong className="text-ink">New</strong> shows the latest submissions first.
           </li>
           <li>Upvote papers you found useful, downvote ones you didn&apos;t, and discuss them.</li>
         </ul>
       </section>
 
       <section className="space-y-2">
-        <h2 className="text-base font-bold text-gray-900">About the summaries</h2>
+        <h2 className="text-lg font-bold text-ink">About the summaries</h2>
         <p>
           Summaries are written by an AI model from the abstract only, not the full paper. They
           can be wrong or miss nuance. Always check the paper before you cite or rely on it.
@@ -40,7 +40,7 @@ export default function AboutPage() {
       </section>
 
       <section className="space-y-2">
-        <h2 className="text-base font-bold text-gray-900">Your account</h2>
+        <h2 className="text-lg font-bold text-ink">Your account</h2>
         <p>
           You sign in with Google. InFall stores your Google account ID and a public username made
           from your name. Your email address is never shown to other readers. Reading the feed
@@ -48,7 +48,7 @@ export default function AboutPage() {
         </p>
       </section>
 
-      <p className="text-xs text-gray-500">
+      <p className="text-xs text-ink-muted">
         Thank you to arXiv for use of its open access interoperability. InFall is not affiliated
         with arXiv.
       </p>

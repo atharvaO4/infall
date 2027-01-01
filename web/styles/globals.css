@@ -7,32 +7,70 @@
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: var(--color-white);
-    color: var(--color-gray-900);
+    background-color: var(--color-ground);
+    color: var(--color-ink);
     line-height: 1.5;
+    color-scheme: dark;
   }
 
   body {
     margin: 0;
     padding: 0;
     min-height: 100vh;
+    /* Soft teal glow at the top and a hint of orange, fixed so it stays behind scrolling content. */
+    background:
+      radial-gradient(900px 480px at 15% -10%, var(--color-glow-teal), transparent 70%),
+      radial-gradient(700px 420px at 95% 0%, var(--color-glow-orange), transparent 70%),
+      var(--color-ground);
+    background-attachment: fixed;
   }
 
   a {
-    color: var(--color-accent);
+    color: var(--color-orange-text);
     text-decoration: underline;
-    text-underline-offset: 2px;
+    text-decoration-color: var(--color-orange-line);
+    text-underline-offset: 3px;
   }
 
   a:hover {
-    color: var(--color-accent-hover);
+    color: var(--color-ink);
+  }
+
+  ::selection {
+    background: var(--color-orange-subtle);
+    color: var(--color-ink);
   }
 
   button:focus-visible,
   a:focus-visible,
   input:focus-visible,
   textarea:focus-visible {
-    outline: 2px solid var(--color-accent);
+    outline: 2px solid var(--color-cream);
     outline-offset: 2px;
+  }
+}
+
+@layer utilities {
+  /* Brief fade-in for page content (ADR 0009: subtle motion). */
+  .animate-rise {
+    animation: rise var(--duration-base) var(--ease-out) both;
+  }
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+}
+
+/* Reduced motion wins over every animation and transition on the site. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/server-api";
+import { NavLinks } from "./NavLinks";
 import { UserNav } from "./UserNav";
 
 /** Site header. Server-rendered, so the signed-in state shows without a loading flash. */
@@ -7,19 +8,18 @@ export async function Header() {
   const user = await getCurrentUser();
 
   return (
-    <header className="border-b border-gray-200 pb-4 mb-6 flex items-center justify-between gap-4">
-      <div className="flex items-baseline gap-3">
-        <Link href="/feed" className="text-xl font-bold text-gray-900 no-underline">
-          InFall
-        </Link>
-        <span className="text-xs text-gray-500">New research, explained</span>
-      </div>
-      <nav aria-label="Account" className="flex items-center gap-4 text-sm">
-        <Link href="/about" className="text-gray-600 hover:text-gray-900 no-underline">
-          About
-        </Link>
+    <header className="py-6 mb-4 flex flex-wrap items-center gap-x-8 gap-y-4">
+      <Link
+        href="/feed"
+        className="flex items-center gap-3 text-xl font-bold tracking-tight text-ink no-underline hover:text-ink"
+      >
+        <span aria-hidden="true" className="w-8 h-8 rounded-full bg-gradient-to-br from-cream to-orange" />
+        InFall
+      </Link>
+      <NavLinks />
+      <div className="ml-auto">
         <UserNav user={user} />
-      </nav>
+      </div>
     </header>
   );
 }

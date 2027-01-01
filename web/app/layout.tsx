@@ -1,7 +1,16 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import Link from "next/link";
 import { Header } from "@/components/Header";
 import "@/styles/globals.css";
+
+// Downloaded at build time and served from our own origin (ADR 0009).
+const brandFont = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  display: "swap",
+  variable: "--font-brand",
+});
 
 export const metadata: Metadata = {
   title: {
@@ -12,30 +21,37 @@ export const metadata: Metadata = {
     "A feed of new arXiv papers with plain-language summaries, community votes and discussion.",
 };
 
+export const viewport: Viewport = {
+  themeColor: "#0b2427",
+  colorScheme: "dark",
+};
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <body className="min-h-screen bg-white text-gray-900 antialiased">
-        <div className="max-w-content mx-auto px-4 py-6">
+    <html lang="en" className={brandFont.variable}>
+      <body className="min-h-screen text-ink antialiased">
+        <div className="max-w-page mx-auto px-4 sm:px-8">
           <Header />
-          <main>{children}</main>
-          <footer className="mt-12 pt-6 border-t border-gray-200 text-xs text-gray-500 flex flex-wrap justify-between gap-2">
+        </div>
+        <main className="max-w-content mx-auto px-4 pb-16 animate-rise">{children}</main>
+        <footer className="max-w-page mx-auto px-4 sm:px-8 pb-10">
+          <div className="pt-6 border-t border-line text-xs text-ink-muted flex flex-wrap justify-between gap-2">
             <span>InFall — new research, explained.</span>
             <span className="flex gap-4">
-              <Link href="/about" className="text-gray-500 hover:text-gray-900">
+              <Link href="/about" className="text-ink-muted no-underline hover:text-ink">
                 About
               </Link>
               <a
                 href="https://arxiv.org"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-gray-500 hover:text-gray-900"
+                className="text-ink-muted no-underline hover:text-ink"
               >
                 Papers from arXiv
               </a>
             </span>
-          </footer>
-        </div>
+          </div>
+        </footer>
       </body>
     </html>
   );

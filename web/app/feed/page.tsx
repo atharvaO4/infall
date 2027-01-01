@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { FeedControls, feedHref } from "@/components/FeedControls";
+import { CategoryChips, SortToggle, feedHref } from "@/components/FeedControls";
 import { PaperCard } from "@/components/PaperCard";
 import { getCategories, getPapers } from "@/lib/server-api";
 import type { FeedSort } from "@/lib/types";
@@ -36,23 +36,35 @@ export default async function FeedPage({ searchParams }: FeedPageProps) {
     getCategories(),
   ]);
 
+  const heading = category ? `${sort === "new" ? "Newest" : "Hot"} in ${category}` : sort === "new" ? "Newest papers" : "Hot papers";
+
   return (
     <div>
-      <FeedControls
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">{heading}</h1>
+          <p className="mt-2 text-base text-ink-muted">
+            New arXiv papers, summarized in plain language and discussed by readers.
+          </p>
+        </div>
+        <SortToggle sort={sort} category={category} />
+      </div>
+
+      <CategoryChips
         sort={sort}
         category={category}
         categories={categories.status === "fulfilled" ? categories.value.categories : []}
       />
 
       {papers.status === "rejected" ? (
-        <div role="alert" className="border border-error bg-gray-50 text-error p-4 rounded text-sm">
-          <p className="font-semibold">The feed could not be loaded.</p>
-          <p className="mt-1 text-gray-700">
+        <div role="alert" className="p-6 rounded-xl border border-error bg-error-subtle text-sm">
+          <p className="font-semibold text-error">The feed could not be loaded.</p>
+          <p className="mt-1 text-ink-soft">
             InFall&apos;s API is not responding. Please try again in a moment.
           </p>
         </div>
       ) : papers.value.items.length === 0 ? (
-        <div className="py-12 text-center text-sm text-gray-500 space-y-2">
+        <div className="py-16 px-6 rounded-xl border border-line bg-surface text-center text-sm text-ink-muted space-y-2">
           {category ? (
             <>
               <p>No papers in {category} yet.</p>
@@ -70,7 +82,7 @@ export default async function FeedPage({ searchParams }: FeedPageProps) {
         </div>
       ) : (
         <>
-          <section aria-label="Papers">
+          <section aria-label="Papers" className="flex flex-col gap-4">
             {papers.value.items.map((paper) => (
               <PaperCard key={paper.arxiv_id} paper={paper} />
             ))}
@@ -94,27 +106,27 @@ function Pagination(props: {
   const hasNext = offset + PAGE_SIZE < total;
   if (!hasPrev && !hasNext) return null;
 
+  const link = "px-5 py-2 rounded-full border border-line bg-surface text-ink no-underline transition-colors hover:border-line-strong hover:text-ink";
+  const off = "px-5 py-2 rounded-full border border-line text-ink-faint";
+
   return (
-    <nav
-      aria-label="Pages"
-      className="mt-8 flex items-center justify-between text-sm border-t border-gray-200 pt-4"
-    >
+    <nav aria-label="Pages" className="mt-8 flex items-center justify-between gap-4 text-sm">
       {hasPrev ? (
-        <Link href={feedHref(sort, category, Math.max(0, offset - PAGE_SIZE))} className="no-underline">
+        <Link href={feedHref(sort, category, Math.max(0, offset - PAGE_SIZE))} className={link}>
           ← Previous
         </Link>
       ) : (
-        <span className="text-gray-400">← Previous</span>
+        <span className={off}>← Previous</span>
       )}
-      <span className="text-xs text-gray-500">
+      <span className="text-xs text-ink-muted">
         {offset + 1}–{offset + shown} of {total}
       </span>
       {hasNext ? (
-        <Link href={feedHref(sort, category, offset + PAGE_SIZE)} className="no-underline">
+        <Link href={feedHref(sort, category, offset + PAGE_SIZE)} className={link}>
           Next →
         </Link>
       ) : (
-        <span className="text-gray-400">Next →</span>
+        <span className={off}>Next →</span>
       )}
     </nav>
   );

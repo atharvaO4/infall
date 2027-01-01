@@ -18,8 +18,8 @@ export default function LoginErrorPage({ searchParams }: { searchParams: { reaso
   const message = MESSAGES[searchParams.reason ?? ""] ?? MESSAGES.default;
   return (
     <div className="py-12 text-center space-y-3">
-      <h1 className="text-xl font-bold text-gray-900">Could not sign you in</h1>
-      <p className="text-sm text-gray-600">{message}</p>
+      <h1 className="text-2xl font-bold tracking-tight text-ink">Could not sign you in</h1>
+      <p className="text-base text-ink-muted">{message}</p>
       <p className="text-sm">
         <Link href="/feed">Back to the feed</Link>
       </p>
