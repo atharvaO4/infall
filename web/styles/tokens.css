@@ -15,16 +15,16 @@
   --text-2xl: 1.75rem;
   --text-3xl: 2.25rem;
 
-  /* Ground: deep teal */
-  --color-ground: #0b2427;
-  --color-glow-teal: rgba(38, 140, 134, 0.28);
-  --color-glow-orange: rgba(240, 138, 75, 0.1);
+  /* Ground: near-black with a teal undertone */
+  --color-ground: #050d0e;
+  --color-glow-teal: rgba(30, 120, 114, 0.2);
+  --color-glow-orange: rgba(240, 138, 75, 0.06);
 
   /* Surfaces: translucent cream over the ground; raised is opaque for overlays */
   --color-surface: rgba(243, 235, 221, 0.04);
   --color-surface-hover: rgba(243, 235, 221, 0.07);
   --color-surface-strong: rgba(243, 235, 221, 0.1);
-  --color-surface-raised: #0f3034;
+  --color-surface-raised: #0c1b1d;
 
   /* Lines */
   --color-line: rgba(243, 235, 221, 0.1);
@@ -39,7 +39,7 @@
   /* Cream: the focus colour. Solid cream carries ground-coloured text. */
   --color-cream: #f3ebdd;
   --color-cream-hover: #ffffff;
-  --color-on-cream: #0b2427;
+  --color-on-cream: #050d0e;
 
   /* Teal tint for tags and neutral chips */
   --color-teal: #9ed8cf;

@@ -9,7 +9,7 @@ ADR 0003 made the MVP deliberately plain (system fonts, grays, light mode only, 
 ## Decision
 
 ### Palette (all values in `web/styles/tokens.css`)
-- **Deep teal** is the ground: page `#0B2427`, with soft teal glows and translucent cream surfaces for cards.
+- **Teal-black** is the ground: page `#050D0E` (near-black with a teal undertone), with soft teal glows and translucent cream surfaces for cards. (First shipped as `#0B2427`; darkened at the owner's request.)
 - **Cream** `#F3EBDD` is the focus colour: body text, and solid cream with teal text for the main action on a screen (primary buttons, the selected filter).
 - **Orange** `#F08A4B` is a hint, reserved for what belongs to the reader: their votes, progress, streaks, highlights and saved items. It is not used for ordinary links or decoration.
 - Status colours are tuned for the dark ground (coral for errors, mint for success).
