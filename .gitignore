@@ -62,3 +62,5 @@ Thumbs.db
 *.egg-info/
 *.egg
 *.whl
+# PDF.js worker, copied from node_modules by web/scripts/copy-pdf-worker.mjs
+web/public/pdfjs/

@@ -62,3 +62,59 @@ export function CommentIcon(props: IconProps) {
     </Icon>
   );
 }
+
+export function CloseIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M6 6l12 12M18 6L6 18" />
+    </Icon>
+  );
+}
+
+export function TrashIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" />
+    </Icon>
+  );
+}
+
+export function BookmarkIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M7 4h10v16l-5-4-5 4z" />
+    </Icon>
+  );
+}
+
+export function CropIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M7 3v14h14M3 7h14v14" />
+    </Icon>
+  );
+}
+
+export function NotesIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M5 4h14v12l-4 4H5zM15 20v-4h4M9 9h6M9 13h4" />
+    </Icon>
+  );
+}
+
+export function SendIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M5 12h14M13 6l6 6-6 6" />
+    </Icon>
+  );
+}
+
+export function FlameIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-5 1-8.5z" />
+    </Icon>
+  );
+}

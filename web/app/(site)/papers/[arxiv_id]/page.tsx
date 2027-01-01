@@ -78,15 +78,12 @@ export default async function PaperPage({ params }: PaperPageProps) {
             initialDownCount={paper.down_count}
             initialDirection={paper.user_vote_direction}
           />
-          <a
-            href={paper.pdf_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="ml-auto inline-flex items-center gap-2 px-5 py-2 rounded-full border border-line-strong text-ink font-semibold no-underline transition-colors hover:bg-surface-hover hover:text-ink"
+          <Link
+            href={`/papers/${encodeURIComponent(paper.arxiv_id)}/read`}
+            className="ml-auto inline-flex items-center gap-2 px-5 py-2 rounded-full bg-cream text-cream-on font-semibold no-underline transition-colors hover:bg-cream-hover hover:text-cream-on"
           >
-            Read the PDF
-            <ExternalIcon />
-          </a>
+            Read the paper
+          </Link>
           <a
             href={`https://arxiv.org/abs/${encodeURIComponent(paper.arxiv_id)}`}
             target="_blank"

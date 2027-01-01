@@ -4,17 +4,18 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const LINKS = [
-  { href: "/feed", label: "Feed", matches: (path: string) => path === "/feed" || path.startsWith("/papers/") },
-  { href: "/about", label: "About", matches: (path: string) => path === "/about" },
+  { href: "/feed", label: "Feed", signedInOnly: false, matches: (path: string) => path === "/feed" || path.startsWith("/papers/") },
+  { href: "/stats", label: "Stats", signedInOnly: true, matches: (path: string) => path === "/stats" },
+  { href: "/about", label: "About", signedInOnly: false, matches: (path: string) => path === "/about" },
 ];
 
 /** Main navigation. A client component only to mark the current page. */
-export function NavLinks() {
+export function NavLinks({ signedIn }: { signedIn: boolean }) {
   const pathname = usePathname() ?? "";
 
   return (
     <nav aria-label="Main" className="flex gap-1">
-      {LINKS.map(({ href, label, matches }) => {
+      {LINKS.filter((link) => signedIn || !link.signedInOnly).map(({ href, label, matches }) => {
         const active = matches(pathname);
         return (
           <Link

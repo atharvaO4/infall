@@ -59,6 +59,16 @@ const config: Config = {
         subtle: "var(--color-error-subtle)",
       },
       success: "var(--color-success)",
+      mark: {
+        orange: "var(--color-mark-orange)",
+        teal: "var(--color-mark-teal)",
+        cream: "var(--color-mark-cream)",
+      },
+      paper: "var(--color-paper)",
+      crop: "var(--color-crop-veil)",
+      gel: {
+        shine: "var(--color-gel-shine)",
+      },
       transparent: "transparent",
       current: "currentColor",
     },
@@ -87,7 +97,14 @@ const config: Config = {
     maxWidth: {
       content: "var(--max-width-content)",
       page: "var(--max-width-page)",
+      reader: "var(--max-width-reader)",
+      panel: "calc(100vw - 2 * var(--space-5))",
       full: "100%",
+    },
+    boxShadow: {
+      none: "none",
+      page: "var(--shadow-page)",
+      panel: "var(--shadow-panel)",
     },
     transitionDuration: {
       DEFAULT: "var(--duration-base)",
@@ -96,6 +113,14 @@ const config: Config = {
     transitionTimingFunction: {
       DEFAULT: "var(--ease-out)",
     },
+    width: ({ theme }) => ({
+      ...theme("spacing"),
+      drawer: "var(--width-drawer)",
+      panel: "var(--width-panel)",
+      full: "100%",
+      auto: "auto",
+      px: "1px",
+    }),
     extend: {},
   },
   plugins: [],

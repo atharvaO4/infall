@@ -46,14 +46,12 @@ export function PaperCard({ paper }: { paper: PaperListItem }) {
           <CommentIcon />
           {plural(paper.comment_count, "comment")}
         </Link>
-        <a
-          href={paper.pdf_url}
-          target="_blank"
-          rel="noopener noreferrer"
+        <Link
+          href={`${href}/read`}
           className="px-4 py-2 rounded-full text-ink-muted no-underline transition-colors hover:text-ink hover:bg-surface-hover"
         >
-          PDF
-        </a>
+          Read PDF
+        </Link>
         <Link
           href={href}
           className="ml-auto px-5 py-2 rounded-full bg-cream text-cream-on font-semibold no-underline transition-colors hover:bg-cream-hover hover:text-cream-on"

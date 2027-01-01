@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/server-api";
 import { NavLinks } from "./NavLinks";
+import { StreakBadge } from "./StreakBadge";
 import { UserNav } from "./UserNav";
 
 /** Site header. Server-rendered, so the signed-in state shows without a loading flash. */
@@ -16,8 +17,9 @@ export async function Header() {
         <span aria-hidden="true" className="w-8 h-8 rounded-full bg-gradient-to-br from-cream to-orange" />
         InFall
       </Link>
-      <NavLinks />
-      <div className="ml-auto">
+      <NavLinks signedIn={Boolean(user)} />
+      <div className="ml-auto flex items-center gap-3">
+        {user && <StreakBadge />}
         <UserNav user={user} />
       </div>
     </header>

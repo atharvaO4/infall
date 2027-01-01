@@ -51,6 +51,25 @@
   --color-orange-subtle: rgba(240, 138, 75, 0.16);
   --color-orange-line: rgba(240, 138, 75, 0.35);
 
+  /* The PDF page itself stays white, as printed */
+  --color-paper: #ffffff;
+
+  /* Dims a page while the reader drags out a screenshot crop */
+  --color-crop-veil: rgba(5, 13, 14, 0.18);
+
+  /* Highlighter marks, drawn over the white PDF page */
+  --color-mark-orange: rgba(240, 138, 75, 0.38);
+  --color-mark-teal: rgba(60, 170, 160, 0.34);
+  --color-mark-cream: rgba(230, 190, 100, 0.42);
+
+  /* The assistant's gel: warm cream to orange, glowing on the dark ground */
+  --color-gel-light: #fff3e2;
+  --color-gel-mid: #f6a66b;
+  --color-gel-deep: #d9622b;
+  --color-gel-glow: rgba(240, 138, 75, 0.45);
+  --color-gel-shade: rgba(120, 40, 10, 0.4);
+  --color-gel-shine: rgba(255, 255, 255, 0.35);
+
   /* Status, tuned for the dark ground */
   --color-error: #ff9a8a;
   --color-error-subtle: rgba(255, 120, 100, 0.12);
@@ -59,6 +78,9 @@
   /* Layout */
   --max-width-content: 760px;
   --max-width-page: 1120px;
+  --max-width-reader: 920px;
+  --width-drawer: 380px;
+  --width-panel: 360px;
 
   /* Spacing */
   --space-1: 0.25rem;
@@ -77,6 +99,10 @@
   --radius-md: 12px;
   --radius-lg: 18px;
   --radius-xl: 24px;
+
+  /* Elevation */
+  --shadow-page: 0 24px 60px rgba(0, 0, 0, 0.55);
+  --shadow-panel: 0 20px 60px rgba(0, 0, 0, 0.6);
 
   /* Motion. Disabled globally under prefers-reduced-motion (globals.css). */
   --duration-fast: 150ms;
