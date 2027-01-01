@@ -91,3 +91,106 @@ export interface SummarizeResponse {
   summary: string | null;
   message: string | null;
 }
+
+// --- Reader annotations -------------------------------------------------------
+
+export type AnnotationKind = "bookmark" | "highlight" | "note";
+export type HighlightColor = "orange" | "cream" | "teal";
+
+/** A rectangle in page-relative units (0..1 of the page's width and height). */
+export interface PageRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface AnnotationItem {
+  id: number;
+  kind: AnnotationKind;
+  page: number;
+  color: HighlightColor | null;
+  quote: string | null;
+  body: string | null;
+  rects: PageRect[] | null;
+  has_image: boolean;
+  created_at: string;
+}
+
+export interface AnnotationCreate {
+  kind: AnnotationKind;
+  page: number;
+  color?: HighlightColor;
+  quote?: string;
+  body?: string;
+  rects?: PageRect[];
+  /** PNG or JPEG as base64, without the data: prefix */
+  image_base64?: string;
+}
+
+// --- Reading progress and streaks ------------------------------------------------
+
+export interface ReadingToday {
+  day: string;
+  seconds: number;
+  best_progress: number;
+  done: boolean;
+}
+
+export interface HeartbeatResponse {
+  today: ReadingToday;
+  goal_minutes: number;
+  goal_percent: number;
+}
+
+export interface ReadingProgress {
+  arxiv_id: string;
+  last_page: number;
+  max_progress: number;
+  seconds: number;
+}
+
+export interface CalendarDay {
+  day: string;
+  seconds: number;
+  done: boolean;
+}
+
+export interface ContinueItem {
+  arxiv_id: string;
+  title: string;
+  max_progress: number;
+  last_page: number;
+  page_count: number;
+}
+
+export interface ReadingStats {
+  goal_minutes: number;
+  goal_percent: number;
+  today: ReadingToday;
+  current_streak: number;
+  best_streak: number;
+  calendar: CalendarDay[];
+  minutes_this_week: number;
+  papers_finished_this_month: number;
+  highlights: number;
+  notes: number;
+  continue_reading: ContinueItem[];
+}
+
+export interface StreakInfo {
+  current_streak: number;
+  today_done: boolean;
+}
+
+// --- Reading assistant --------------------------------------------------------------
+
+export interface AssistantTurn {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface AssistantReply {
+  reply: string;
+  model: string | null;
+}

@@ -14,7 +14,8 @@ from infall_api.auth import (
     require_csrf,
 )
 from infall_api.database import get_db
-from infall_api.models import Comment, Paper, User
+from infall_api.models import Comment, User
+from infall_api.queries import get_paper_id
 from infall_api.schemas import (
     COMMENT_BODY_MAX_LENGTH,
     CommentCreateRequest,
@@ -37,16 +38,6 @@ def get_comment_rate_limit() -> int:
         return int(os.environ.get("COMMENT_RATE_LIMIT", str(DEFAULT_COMMENT_RATE_LIMIT)))
     except ValueError:
         return DEFAULT_COMMENT_RATE_LIMIT
-
-
-async def get_paper_id(db: AsyncSession, arxiv_id: str) -> int:
-    paper_id = (await db.execute(select(Paper.id).where(Paper.arxiv_id == arxiv_id))).scalar()
-    if paper_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Paper with arxiv_id '{arxiv_id}' not found",
-        )
-    return paper_id
 
 
 def to_comment_out(comment: Comment, username: str, current_user_id: int | None) -> CommentOut:

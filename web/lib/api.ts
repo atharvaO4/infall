@@ -6,13 +6,22 @@
  * visitor's session cookie.
  */
 import type {
+  AnnotationCreate,
+  AnnotationItem,
+  AssistantReply,
+  AssistantTurn,
   CommentItem,
   CommentsResponse,
+  HeartbeatResponse,
   PaperDetail,
+  ReadingProgress,
+  ReadingStats,
+  StreakInfo,
   SummarizeResponse,
   VoteDirection,
   VoteResponse,
 } from "./types";
+import { localDay } from "./format";
 
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -45,7 +54,7 @@ export function redirectToLogin(): void {
 
 async function request<T>(
   path: string,
-  init: { method?: "GET" | "POST" | "DELETE"; body?: unknown } = {},
+  init: { method?: "GET" | "POST" | "DELETE"; body?: unknown; keepalive?: boolean } = {},
 ): Promise<T> {
   const method = init.method ?? "GET";
   const headers: Record<string, string> = {};
@@ -62,6 +71,7 @@ async function request<T>(
       headers,
       credentials: "include",
       cache: "no-store",
+      keepalive: init.keepalive,
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
     });
   } catch {
@@ -114,4 +124,65 @@ export async function deleteComment(commentId: number): Promise<void> {
 
 export function requestSummarize(arxivId: string): Promise<SummarizeResponse> {
   return request<SummarizeResponse>(`${paperPath(arxivId)}/summarize`, { method: "POST" });
+}
+
+/** URL the reader loads the PDF from: the API proxies arXiv (ADR 0010). */
+export function paperPdfUrl(arxivId: string): string {
+  return `${API_BASE_URL}${paperPath(arxivId)}/pdf`;
+}
+
+export function annotationImageUrl(annotationId: number): string {
+  return `${API_BASE_URL}/annotations/${annotationId}/image`;
+}
+
+export async function fetchAnnotations(arxivId: string): Promise<AnnotationItem[]> {
+  const data = await request<{ annotations: AnnotationItem[] }>(`${paperPath(arxivId)}/annotations`);
+  return data.annotations;
+}
+
+export function createAnnotation(arxivId: string, body: AnnotationCreate): Promise<AnnotationItem> {
+  return request<AnnotationItem>(`${paperPath(arxivId)}/annotations`, { method: "POST", body });
+}
+
+export async function deleteAnnotation(annotationId: number): Promise<void> {
+  await request<void>(`/annotations/${annotationId}`, { method: "DELETE" });
+}
+
+export function fetchReadingProgress(arxivId: string): Promise<ReadingProgress> {
+  return request<ReadingProgress>(`/reading/progress/${encodeURIComponent(arxivId)}`);
+}
+
+export function sendHeartbeat(
+  body: { arxiv_id: string; seconds: number; progress: number; page: number; page_count: number },
+  keepalive = false,
+): Promise<HeartbeatResponse> {
+  return request<HeartbeatResponse>("/reading/heartbeat", {
+    method: "POST",
+    body: { ...body, day: localDay() },
+    keepalive,
+  });
+}
+
+export function fetchReadingStats(): Promise<ReadingStats> {
+  return request<ReadingStats>(`/reading/stats?today=${localDay()}`);
+}
+
+export function fetchStreak(): Promise<StreakInfo> {
+  return request<StreakInfo>(`/reading/streak?today=${localDay()}`);
+}
+
+export function saveReadingGoals(goalMinutes: number, goalPercent: number): Promise<StreakInfo> {
+  return request<StreakInfo>(`/reading/goals?today=${localDay()}`, {
+    method: "POST",
+    body: { goal_minutes: goalMinutes, goal_percent: goalPercent },
+  });
+}
+
+export function askAssistant(body: {
+  message: string;
+  arxiv_id?: string;
+  selection?: string;
+  history: AssistantTurn[];
+}): Promise<AssistantReply> {
+  return request<AssistantReply>("/assistant/chat", { method: "POST", body });
 }

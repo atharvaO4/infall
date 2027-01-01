@@ -19,7 +19,14 @@ Items explicitly out of current scope. Do not build these without updating the s
 - [ ] Comment editing
 - [ ] Keyword search over titles and abstracts (before semantic search)
 - [ ] Mobile apps
-- [ ] Dark mode
+- [ ] Light theme (the site is dark-only since ADR 0009)
+- [x] Reader, notes, streaks and AI helper — done (Phase 7.2–7.5, ADR 0010)
+- [ ] Reader: old-style arXiv ids (`hep-th/9901001`) in the PDF proxy
+- [ ] Reader: zoom control and keyboard page navigation; search inside the PDF
+- [ ] Notes: edit a note; export notes as Markdown; notes across all papers on one page
+- [ ] Assistant: give it the paper's full text (extract PDF text server-side) and show the sources it used
+- [ ] Assistant: keep conversations between visits (they live in the page today)
+- [ ] Streaks: reminders and a weekly summary (needs notifications)
 - [ ] Internationalization (i18n)
 - [ ] Analytics and telemetry
 - [ ] Deployment and IaC (Terraform exists as placeholder)
@@ -33,7 +40,8 @@ Items explicitly out of current scope. Do not build these without updating the s
 - [ ] Celery / Arq task queue for background processing
 - [ ] Kafka migration from SQS/SNS
 - [ ] Qdrant migration from pgvector
-- [ ] S3 for PDF storage
+- [ ] S3 for PDF storage and for note screenshots (in Postgres `bytea` today, ADR 0010)
+- [ ] Cache proxied PDFs server-side (each reader's browser caches them for a day today)
 - [ ] OpenTelemetry instrumentation
 - [ ] Sentry error tracking
 - [ ] CDN and static asset optimization

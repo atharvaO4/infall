@@ -1,7 +1,17 @@
-import type { Metadata } from "next";
-import Link from "next/link";
-import { Header } from "@/components/Header";
+import type { Metadata, Viewport } from "next";
+import localFont from "next/font/local";
+import { GelAgent } from "@/components/GelAgent";
 import "@/styles/globals.css";
+
+// Plus Jakarta Sans (SIL Open Font License, see app/fonts/OFL.txt), one variable file
+// for weights 400-700, Latin subset. Committed to the repo so builds never depend on
+// Google Fonts being reachable (ADR 0009).
+const brandFont = localFont({
+  src: "./fonts/PlusJakartaSans-latin.woff2",
+  weight: "400 700",
+  display: "swap",
+  variable: "--font-brand",
+});
 
 export const metadata: Metadata = {
   title: {
@@ -12,30 +22,17 @@ export const metadata: Metadata = {
     "A feed of new arXiv papers with plain-language summaries, community votes and discussion.",
 };
 
+export const viewport: Viewport = {
+  themeColor: "#050d0e",
+  colorScheme: "dark",
+};
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <body className="min-h-screen bg-white text-gray-900 antialiased">
-        <div className="max-w-content mx-auto px-4 py-6">
-          <Header />
-          <main>{children}</main>
-          <footer className="mt-12 pt-6 border-t border-gray-200 text-xs text-gray-500 flex flex-wrap justify-between gap-2">
-            <span>InFall — new research, explained.</span>
-            <span className="flex gap-4">
-              <Link href="/about" className="text-gray-500 hover:text-gray-900">
-                About
-              </Link>
-              <a
-                href="https://arxiv.org"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-gray-500 hover:text-gray-900"
-              >
-                Papers from arXiv
-              </a>
-            </span>
-          </footer>
-        </div>
+    <html lang="en" className={brandFont.variable}>
+      <body className="min-h-screen text-ink antialiased">
+        {children}
+        <GelAgent />
       </body>
     </html>
   );

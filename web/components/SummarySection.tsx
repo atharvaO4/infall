@@ -99,10 +99,10 @@ export function SummarySection({
       type="button"
       onClick={handleSummarize}
       disabled={busy}
-      className={`px-3 py-1 rounded text-sm font-medium border disabled:text-gray-400 ${
+      className={`px-5 py-2 rounded-full text-sm font-semibold border transition-colors ${
         primary
-          ? "bg-accent border-accent text-white hover:bg-accent-hover disabled:bg-gray-200 disabled:border-gray-200"
-          : "bg-white border-gray-300 text-gray-700 hover:bg-gray-100"
+          ? "bg-cream border-cream text-cream-on hover:bg-cream-hover disabled:bg-surface-strong disabled:border-line disabled:text-ink-faint"
+          : "border-line-strong text-ink hover:bg-surface-hover disabled:text-ink-faint"
       }`}
     >
       {busy ? "Requesting…" : label}
@@ -113,17 +113,17 @@ export function SummarySection({
     <section
       aria-labelledby="summary-heading"
       aria-live="polite"
-      className="mb-8 bg-gray-50 p-4 rounded border border-gray-200"
+      className="mb-10 p-6 rounded-xl bg-surface border border-line"
     >
-      <h2 id="summary-heading" className="text-sm font-bold text-gray-900 mb-3">
+      <h2 id="summary-heading" className="text-xs font-semibold uppercase tracking-wide text-teal mb-3">
         Plain-language summary
       </h2>
 
       {status === "ready" && summary && (
         <div>
-          {hook && <p className="font-medium text-base text-gray-900 mb-2">{hook}</p>}
-          <p className="text-sm text-gray-800 leading-relaxed whitespace-pre-line">{summary}</p>
-          <p className="mt-3 text-xs text-gray-500">
+          {hook && <p className="text-xl font-bold tracking-tight text-ink mb-3">{hook}</p>}
+          <p className="text-base text-ink-soft leading-relaxed whitespace-pre-line">{summary}</p>
+          <p className="mt-4 text-xs text-ink-muted">
             Written by an AI model{model ? ` (${model})` : ""} from the abstract. Check the paper
             before relying on it.
           </p>
@@ -131,13 +131,13 @@ export function SummarySection({
       )}
 
       {status === "pending" && !timedOut && (
-        <p className="text-sm text-gray-700">
+        <p className="text-sm text-ink-soft">
           Writing a summary… this usually takes a few seconds. The page updates by itself.
         </p>
       )}
 
       {status === "pending" && timedOut && (
-        <div className="text-sm text-gray-700 space-y-3">
+        <div className="text-sm text-ink-soft space-y-3">
           <p>
             This is taking longer than usual. If nothing changes, ask again; a stuck request can
             be restarted after 15 minutes.
@@ -147,14 +147,14 @@ export function SummarySection({
       )}
 
       {status === "failed" && (
-        <div className="text-sm text-gray-700 space-y-3">
+        <div className="text-sm text-ink-soft space-y-3">
           <p>The last attempt to summarize this paper did not succeed.</p>
           {button("Try again", false)}
         </div>
       )}
 
       {status === "none" && (
-        <div className="text-sm text-gray-700 space-y-3">
+        <div className="text-sm text-ink-soft space-y-3">
           <p>No summary yet. Ask for one and it will be ready for everyone in a few seconds.</p>
           <div className="flex items-center gap-3">
             {button(signedIn ? "Summarize this paper" : "Log in to summarize", true)}

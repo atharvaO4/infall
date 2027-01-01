@@ -517,3 +517,105 @@ async def test_summarize_lifecycle_real_db(
     await direct_db.delete(paper)
     await direct_db.delete(user)
     await direct_db.commit()
+
+
+@pytest.mark.asyncio
+async def test_annotations_lifecycle_real_db(
+    real_redis: Any, direct_db: AsyncSession, seeded_paper: str
+) -> None:
+    """Highlight, screenshot note and bookmark are private to their owner and deletable."""
+    import base64
+
+    _, session_a, csrf_a = await make_user(direct_db, real_redis, "annotator-a")
+    _, session_b, csrf_b = await make_user(direct_db, real_redis, "annotator-b")
+    png = b"\x89PNG\r\n\x1a\n" + b"\x01" * 64
+    transport = ASGITransport(app=app)
+    url = f"/papers/{seeded_paper}/annotations"
+
+    async with (
+        AsyncClient(transport=transport, base_url="http://test", cookies={"infall_session": session_a}, headers={"X-CSRF-Token": csrf_a}) as a,
+        AsyncClient(transport=transport, base_url="http://test", cookies={"infall_session": session_b}, headers={"X-CSRF-Token": csrf_b}) as b,
+    ):
+        highlight = await a.post(url, json={"kind": "highlight", "page": 2, "color": "orange", "quote": "q", "rects": [{"x": 0.1, "y": 0.1, "w": 0.2, "h": 0.02}]})
+        note = await a.post(url, json={"kind": "note", "page": 1, "body": "why", "image_base64": base64.b64encode(png).decode()})
+        bookmark = await a.post(url, json={"kind": "bookmark", "page": 3})
+        assert [highlight.status_code, note.status_code, bookmark.status_code] == [201, 201, 201]
+
+        listed = (await a.get(url)).json()["annotations"]
+        assert [(i["kind"], i["page"]) for i in listed] == [("note", 1), ("highlight", 2), ("bookmark", 3)]
+        assert listed[0]["has_image"] is True
+        assert listed[1]["rects"] == [{"x": 0.1, "y": 0.1, "w": 0.2, "h": 0.02}]
+
+        image = await a.get(f"/annotations/{note.json()['id']}/image")
+        assert image.status_code == 200
+        assert image.content == png
+
+        # Another reader sees none of it and cannot fetch or delete it.
+        assert (await b.get(url)).json()["annotations"] == []
+        assert (await b.get(f"/annotations/{note.json()['id']}/image")).status_code == 404
+        assert (await b.delete(f"/annotations/{note.json()['id']}")).status_code == 404
+
+        assert (await a.delete(f"/annotations/{note.json()['id']}")).status_code == 204
+        assert len((await a.get(url)).json()["annotations"]) == 2
+
+
+@pytest.mark.asyncio
+async def test_reading_heartbeat_and_streak_real_db(
+    real_redis: Any, direct_db: AsyncSession, seeded_paper: str
+) -> None:
+    """Heartbeats upsert progress and the day; the goal and streak follow."""
+    from sqlalchemy import update
+
+    from infall_api.models import ReadingDay
+    from infall_api.routes.reading import server_today
+
+    user_id, session_id, csrf = await make_user(direct_db, real_redis, "reader")
+    today = server_today().isoformat()
+    transport = ASGITransport(app=app)
+
+    async with AsyncClient(
+        transport=transport,
+        base_url="http://test",
+        cookies={"infall_session": session_id},
+        headers={"X-CSRF-Token": csrf},
+    ) as c:
+        assert (await c.post("/reading/goals", json={"goal_minutes": 1, "goal_percent": 40})).status_code == 200
+
+        first = await c.post("/reading/heartbeat", json={"arxiv_id": seeded_paper, "seconds": 30, "progress": 0.5, "page": 5, "page_count": 10, "day": today})
+        assert first.status_code == 200
+        assert first.json()["today"]["seconds"] == 30  # first beat of the day is trusted
+        assert first.json()["today"]["done"] is False
+
+        # A second beat right away cannot claim 60 seconds that did not pass.
+        second = await c.post("/reading/heartbeat", json={"arxiv_id": seeded_paper, "seconds": 60, "progress": 0.3, "page": 3, "page_count": 10, "day": today})
+        assert second.json()["today"]["seconds"] < 60
+        assert second.json()["today"]["best_progress"] == 0.5  # progress never goes down
+
+        progress = (await c.get(f"/reading/progress/{seeded_paper}")).json()
+        assert progress["last_page"] == 3
+        assert progress["max_progress"] == 0.5
+
+        # Pretend the reader already read a full minute today.
+        await direct_db.execute(update(ReadingDay).where(ReadingDay.user_id == user_id).values(seconds=90))
+        await direct_db.commit()
+        streak = (await c.get(f"/reading/streak?today={today}")).json()
+        assert streak == {"current_streak": 1, "today_done": True}
+
+        stats = (await c.get(f"/reading/stats?today={today}")).json()
+        assert stats["current_streak"] == 1
+        assert stats["continue_reading"][0]["arxiv_id"] == seeded_paper
+
+
+@pytest.mark.asyncio
+async def test_reserve_llm_call_respects_cap_real_db(direct_db: AsyncSession) -> None:
+    """The API's assistant draws from the same atomic daily budget as the worker."""
+    from sqlalchemy import Date, func, select
+
+    from infall_api.models import LlmUsage
+    from infall_api.queries import reserve_llm_call
+
+    today = func.timezone("UTC", func.now()).cast(Date)
+    used = (await direct_db.execute(select(LlmUsage.calls).where(LlmUsage.day == today))).scalar() or 0
+    assert await reserve_llm_call(direct_db, used + 1) is True
+    assert await reserve_llm_call(direct_db, used + 1) is False
+    assert await reserve_llm_call(direct_db, 0) is False

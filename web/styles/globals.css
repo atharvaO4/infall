@@ -7,32 +7,150 @@
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: var(--color-white);
-    color: var(--color-gray-900);
+    background-color: var(--color-ground);
+    color: var(--color-ink);
     line-height: 1.5;
+    color-scheme: dark;
   }
 
   body {
     margin: 0;
     padding: 0;
     min-height: 100vh;
+    /* Soft teal glow at the top and a hint of orange, fixed so it stays behind scrolling content. */
+    background:
+      radial-gradient(900px 480px at 15% -10%, var(--color-glow-teal), transparent 70%),
+      radial-gradient(700px 420px at 95% 0%, var(--color-glow-orange), transparent 70%),
+      var(--color-ground);
+    background-attachment: fixed;
   }
 
   a {
-    color: var(--color-accent);
+    color: var(--color-orange-text);
     text-decoration: underline;
-    text-underline-offset: 2px;
+    text-decoration-color: var(--color-orange-line);
+    text-underline-offset: 3px;
   }
 
   a:hover {
-    color: var(--color-accent-hover);
+    color: var(--color-ink);
+  }
+
+  ::selection {
+    background: var(--color-orange-subtle);
+    color: var(--color-ink);
   }
 
   button:focus-visible,
   a:focus-visible,
   input:focus-visible,
   textarea:focus-visible {
-    outline: 2px solid var(--color-accent);
+    outline: 2px solid var(--color-cream);
     outline-offset: 2px;
+  }
+}
+
+@layer utilities {
+  /* Brief fade-in for page content (ADR 0009: subtle motion). */
+  .animate-rise {
+    animation: rise var(--duration-base) var(--ease-out) both;
+  }
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+
+  /* Side panels slide in from the right. */
+  .animate-slide-in {
+    animation: slide-in var(--duration-base) var(--ease-out) both;
+  }
+
+  @keyframes slide-in {
+    from {
+      opacity: 0;
+      transform: translateX(24px);
+    }
+  }
+}
+
+/* PDF.js text layer (ADR 0010): invisible text laid over the page canvas so it
+   can be selected and highlighted. Mirrors the parts of pdf_viewer.css we need. */
+.textLayer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  text-align: initial;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  z-index: 1;
+}
+
+.textLayer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+
+.textLayer span.markedContent {
+  top: 0;
+  height: 0;
+}
+
+.textLayer ::selection {
+  background: var(--color-mark-orange);
+}
+
+.textLayer .endOfContent {
+  display: block;
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: 0;
+  cursor: default;
+  user-select: none;
+}
+
+/* The assistant's gel blob: a slow wobble, faster while text is selected. */
+.gel {
+  background: radial-gradient(circle at 32% 28%, var(--color-gel-light) 0%, var(--color-gel-mid) 42%, var(--color-gel-deep) 88%);
+  box-shadow:
+    0 0 40px var(--color-gel-glow),
+    inset -6px -8px 18px var(--color-gel-shade),
+    inset 6px 6px 14px var(--color-gel-shine);
+  border-radius: 42% 58% 63% 37% / 45% 41% 59% 55%;
+  animation: gel-wobble 7s ease-in-out infinite;
+}
+
+.gel-excited {
+  animation-duration: 1.6s;
+}
+
+@keyframes gel-wobble {
+  0%,
+  100% {
+    border-radius: 42% 58% 63% 37% / 45% 41% 59% 55%;
+  }
+  33% {
+    border-radius: 58% 42% 40% 60% / 55% 60% 40% 45%;
+  }
+  66% {
+    border-radius: 50% 50% 55% 45% / 38% 52% 48% 62%;
+  }
+}
+
+/* Reduced motion wins over every animation and transition on the site. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

@@ -1,5 +1,7 @@
 import type { Config } from "tailwindcss";
 
+// The theme is replaced, not extended: only tokens from styles/tokens.css exist,
+// so components cannot reach for raw colours or arbitrary sizes (ADR 0009).
 const config: Config = {
   content: [
     "./app/**/*.{js,ts,jsx,tsx,mdx}",
@@ -12,33 +14,61 @@ const config: Config = {
     },
     fontSize: {
       xs: ["var(--text-xs)", { lineHeight: "1rem" }],
-      sm: ["var(--text-sm)", { lineHeight: "1.25rem" }],
-      base: ["var(--text-base)", { lineHeight: "1.5rem" }],
+      sm: ["var(--text-sm)", { lineHeight: "1.375rem" }],
+      base: ["var(--text-base)", { lineHeight: "1.625rem" }],
       lg: ["var(--text-lg)", { lineHeight: "1.75rem" }],
-      xl: ["var(--text-xl)", { lineHeight: "1.75rem" }],
-      "2xl": ["var(--text-2xl)", { lineHeight: "2rem" }],
+      xl: ["var(--text-xl)", { lineHeight: "1.875rem" }],
+      "2xl": ["var(--text-2xl)", { lineHeight: "2.25rem" }],
+      "3xl": ["var(--text-3xl)", { lineHeight: "2.625rem" }],
     },
     colors: {
-      white: "var(--color-white)",
-      gray: {
-        50: "var(--color-gray-50)",
-        100: "var(--color-gray-100)",
-        200: "var(--color-gray-200)",
-        300: "var(--color-gray-300)",
-        400: "var(--color-gray-400)",
-        500: "var(--color-gray-500)",
-        600: "var(--color-gray-600)",
-        700: "var(--color-gray-700)",
-        800: "var(--color-gray-800)",
-        900: "var(--color-gray-900)",
+      ground: "var(--color-ground)",
+      surface: {
+        DEFAULT: "var(--color-surface)",
+        hover: "var(--color-surface-hover)",
+        strong: "var(--color-surface-strong)",
+        raised: "var(--color-surface-raised)",
       },
-      accent: {
-        DEFAULT: "var(--color-accent)",
-        hover: "var(--color-accent-hover)",
-        subtle: "var(--color-accent-subtle)",
+      line: {
+        DEFAULT: "var(--color-line)",
+        strong: "var(--color-line-strong)",
       },
-      error: "var(--color-error)",
+      ink: {
+        DEFAULT: "var(--color-ink)",
+        soft: "var(--color-ink-soft)",
+        muted: "var(--color-ink-muted)",
+        faint: "var(--color-ink-faint)",
+      },
+      cream: {
+        DEFAULT: "var(--color-cream)",
+        hover: "var(--color-cream-hover)",
+        on: "var(--color-on-cream)",
+      },
+      teal: {
+        DEFAULT: "var(--color-teal)",
+        subtle: "var(--color-teal-subtle)",
+      },
+      orange: {
+        DEFAULT: "var(--color-orange)",
+        text: "var(--color-orange-text)",
+        subtle: "var(--color-orange-subtle)",
+        line: "var(--color-orange-line)",
+      },
+      error: {
+        DEFAULT: "var(--color-error)",
+        subtle: "var(--color-error-subtle)",
+      },
       success: "var(--color-success)",
+      mark: {
+        orange: "var(--color-mark-orange)",
+        teal: "var(--color-mark-teal)",
+        cream: "var(--color-mark-cream)",
+      },
+      paper: "var(--color-paper)",
+      crop: "var(--color-crop-veil)",
+      gel: {
+        shine: "var(--color-gel-shine)",
+      },
       transparent: "transparent",
       current: "currentColor",
     },
@@ -51,7 +81,9 @@ const config: Config = {
       5: "var(--space-5)",
       6: "var(--space-6)",
       8: "var(--space-8)",
+      10: "var(--space-10)",
       12: "var(--space-12)",
+      16: "var(--space-16)",
     },
     borderRadius: {
       none: "0px",
@@ -59,12 +91,36 @@ const config: Config = {
       DEFAULT: "var(--radius-md)",
       md: "var(--radius-md)",
       lg: "var(--radius-lg)",
+      xl: "var(--radius-xl)",
       full: "9999px",
     },
     maxWidth: {
       content: "var(--max-width-content)",
+      page: "var(--max-width-page)",
+      reader: "var(--max-width-reader)",
+      panel: "calc(100vw - 2 * var(--space-5))",
       full: "100%",
     },
+    boxShadow: {
+      none: "none",
+      page: "var(--shadow-page)",
+      panel: "var(--shadow-panel)",
+    },
+    transitionDuration: {
+      DEFAULT: "var(--duration-base)",
+      fast: "var(--duration-fast)",
+    },
+    transitionTimingFunction: {
+      DEFAULT: "var(--ease-out)",
+    },
+    width: ({ theme }) => ({
+      ...theme("spacing"),
+      drawer: "var(--width-drawer)",
+      panel: "var(--width-panel)",
+      full: "100%",
+      auto: "auto",
+      px: "1px",
+    }),
     extend: {},
   },
   plugins: [],

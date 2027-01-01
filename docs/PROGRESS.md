@@ -1,5 +1,110 @@
 # Progress Log
 
+## 2027-01-01 — Fix: CI web build crashed loading the brand font
+
+- **Problem:** GitHub Actions `Build web application` failed in `next/font` with
+  `TypeError: Cannot read properties of null (reading '1')`. Next 14's Google font loader
+  expects font URLs ending in `.woff2`; Google returned URLs without an extension to the CI
+  runner, so the loader crashed. Local builds happened to get the old URL format.
+- **Fix:** the variable Latin Plus Jakarta Sans file (27 KB, weights 400–700) and its SIL Open
+  Font License are committed in `web/app/fonts/` and loaded with `next/font/local`. Builds no
+  longer need the network. ADR 0009, CONVENTIONS and RUNBOOK updated.
+- Verified (ran): see the commit's checks below.
+
+## 2027-01-01 — Phase 7.2–7.5: Reader, notes, streaks and the reading assistant
+
+The owner asked for an in-site PDF reader with clean scrolling, bookmarks, highlights, notes
+and screenshot crops, reading streaks that count time and progress, and a draggable "gel"
+assistant. Also: a darker, near-black ground (done in the previous commit). Decisions are in
+**ADR 0010**.
+
+### What changed
+- **Shared LLM adapter:** moved to `packages/shared-python/src/shared_python/llm.py` with a new
+  `chat()` call; processing re-exports it (ADR 0002 amended).
+- **Database:** two migrations — `annotations`; `reading_progress`, `reading_days` and reading
+  goals on `users`.
+- **API:** `GET /papers/{id}/pdf` (arXiv proxy with host, type, size and magic-byte checks),
+  annotations CRUD and screenshot image, reading heartbeat / progress / streak / stats /
+  goals, and `POST /assistant/chat` (per-user Redis limit + shared daily cap).
+- **Web:**
+  - `/papers/[id]/read`: PDF.js pages drawn lazily, selectable text, highlights in three
+    colours, bookmarks, screenshot crops, notes drawer, progress rail, resume at the last page,
+    active-time heartbeat.
+  - `/stats`: streaks, today's goal, 16-week calendar, totals, continue reading, goal form.
+  - Streak badge and Stats link in the header; "Read" links on cards and paper pages.
+  - `GelAgent` on every page: draggable, snaps to a side, wobbles, chats about the open
+    paper, accepts a selected passage from the reader.
+  - Site pages moved into the `(site)` route group (URLs unchanged); the reader has its own
+    full-width layout.
+- **Dependency:** `pdfjs-dist` (web). Its worker is copied into `web/public/pdfjs/` before
+  `dev`/`build` because bundling it breaks the production minifier.
+
+### Verification
+- Verified (ran): `make lint` — ruff, mypy, eslint, tsc clean.
+- Verified (ran): `make test-unit` — shared 12, ingestion 6, api 137, processing 20 passed.
+  New: `test_reader.py` (13, httpx MockTransport, no network), `test_annotations.py` (20),
+  `test_reading.py` (19), `test_assistant.py` (13, adapter mocked), shared `test_llm.py` (6).
+- Verified (ran): `make test-integration` — 12 passed, including new annotation lifecycle and
+  privacy, heartbeat/streak upserts and the daily-cap reservation against real Postgres/Redis.
+- Verified (ran): migrations upgrade → downgrade -2 → upgrade.
+- Verified (ran): `npm run build` — exit 0; reader route 9.97 kB first load (PDF.js loads on
+  demand).
+- Verified (curl, local API): PDF proxy returned a real 1 MB arXiv PDF in 0.7 s; a bad id got
+  404; stats without login got 401; a real assistant answer came back from the configured LLM.
+- Verified (browser, local stack, throwaway `it-` user, deleted afterwards): the reader renders
+  and resumes at the last page; text selection lines up with the printed text; orange highlight
+  saved and drawn; screenshot crop saved and its image loads; notes drawer tabs; gel moves
+  aside from the drawer; "Ask InFall" sends the passage and the answer appears; stats page;
+  mobile 375 px reader and feed.
+- Fixed during the check: progress rail had no height; progress was measured against the
+  loading placeholder (showed 56%); question box did not take focus; stray scrollbar on the
+  calendar; the model's Markdown asterisks (now asked for plain text and stripped).
+- Written but not verified: behaviour with very large PDFs (near the 40 MB cap), Safari and
+  Firefox, and keepalive heartbeats sent while a tab closes.
+
+## 2027-01-01 — Phase 7.1: New look (dark teal theme)
+
+The owner chose a new visual direction after reviewing a clickable prototype with two
+palettes (violet-blue and deep teal); deep teal, cream and orange won. This step changes only
+the look; no behaviour or API changes.
+
+### What changed
+- **ADR 0009** supersedes ADR 0003's UI principles: dark teal ground, cream as the focus
+  colour, orange only for the reader's own state, Plus Jakarta Sans, subtle motion that stops
+  under `prefers-reduced-motion`. AGENTS.md rule 14 and CONVENTIONS updated to match.
+- **Tokens and theme:** `tokens.css` rewritten with semantic tokens (ground, surface, line,
+  ink, cream, teal, orange, status, widths, radius, motion). The Tailwind theme is replaced so
+  only these tokens exist; no raw colours remain in components.
+- **Font:** `next/font/google` in `app/layout.tsx`, self-hosted at build time, no new package.
+- **Layout:** header and footer up to 1120 px, reading column 760 px, soft fixed glow behind.
+- **Components:** new `NavLinks` (current-page state), `CategoryTag`, `icons.tsx` (inline SVG),
+  `SortToggle` and `CategoryChips` (split from `FeedControls`). Paper cards, vote pill
+  (orange when it is your vote), summary card, comments and composer, about, error, not-found
+  and sign-in error pages restyled. Feed gained a page heading (`h1`).
+
+### Files touched
+- `docs/adr/0009-visual-design-dark-teal.md` (new), `docs/adr/0003-web-stack.md` (status note),
+  `docs/adr/README.md`, `AGENTS.md`, `docs/CONVENTIONS.md`, `docs/ARCHITECTURE.md`,
+  `docs/RUNBOOK.md`, `docs/TODO.md`, `docs/PROGRESS.md`
+- `web/styles/tokens.css`, `web/styles/globals.css`, `web/tailwind.config.ts`,
+  `web/app/layout.tsx`, `web/app/feed/page.tsx`, `web/app/papers/[arxiv_id]/page.tsx`,
+  `web/app/about/page.tsx`, `web/app/error.tsx`, `web/app/not-found.tsx`,
+  `web/app/login/error/page.tsx`
+- `web/components/`: `Header`, `UserNav`, `PaperCard`, `VoteButton`, `FeedControls`,
+  `SummarySection`, `CommentSection` (changed); `NavLinks`, `CategoryTag`, `icons` (new)
+
+### Verification
+- Verified (ran): `make lint` — ruff, mypy, eslint, tsc all clean.
+- Verified (ran): `make test-unit` — shared 5, ingestion 6, api 72, processing 20 passed.
+- Verified (ran): `make build-web` — exit 0; font fetched at build.
+- Verified (computed): text contrast on the ground and surfaces — ink 13.7:1, ink-muted 8.2:1,
+  orange text 7.9:1, teal tags on their tint 7.6:1, error 7.9:1; lowest pair 6.0:1.
+- Verified (browser, local stack, throwaway test user deleted afterwards): feed signed out and
+  signed in, upvote turns the pill orange, paper page, failed-summary state, posting a comment
+  and a reply (thread indentation), phone width (375 px).
+- Not verified: reduced-motion behaviour in a real OS setting (the CSS rule is in place);
+  Safari and Firefox rendering; the summary "ready" and "pending" states with real data.
+
 ## 2026-12-28 — Phase 6: Product completion and fixes
 
 Started from `main` (= merged PR #1) plus the uncommitted work from
