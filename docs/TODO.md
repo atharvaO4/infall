@@ -19,7 +19,8 @@ Items explicitly out of current scope. Do not build these without updating the s
 - [ ] Comment editing
 - [ ] Keyword search over titles and abstracts (before semantic search)
 - [ ] Mobile apps
-- [ ] Dark mode
+- [ ] Light theme (the site is dark-only since ADR 0009)
+- [ ] Reader, notes, streaks and AI helper — planned as Phase 7.2–7.5 (see AGENTS.md)
 - [ ] Internationalization (i18n)
 - [ ] Analytics and telemetry
 - [ ] Deployment and IaC (Terraform exists as placeholder)

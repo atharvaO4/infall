@@ -82,7 +82,7 @@ InFall provides a research paper feed pipeline: arXiv ingestion → AI summariza
 - Owns Alembic migrations
 
 ### Web Frontend (`web/`)
-- Next.js 14 (App Router) + TypeScript strict mode + Tailwind CSS; design tokens in `web/styles/tokens.css` (ADR 0003): system fonts, neutral grays, one accent, light mode only
+- Next.js 14 (App Router) + TypeScript strict mode + Tailwind CSS; design tokens in `web/styles/tokens.css` (ADR 0003, look per ADR 0009): dark teal ground, cream focus colour, orange for the reader's own state, Plus Jakarta Sans via `next/font`, subtle motion off under reduced-motion
 - Data access:
   - `lib/server-api.ts` — used by server components; forwards the visitor's `infall_session` cookie so server-rendered pages show the signed-in header and the viewer's own votes. `API_INTERNAL_URL` can override the API address on the server
   - `lib/api.ts` — browser client; sends cookies and the CSRF header; throws `ApiError` with the HTTP status
@@ -93,7 +93,8 @@ InFall provides a research paper feed pipeline: arXiv ingestion → AI summariza
   - `/login/error` — human-readable sign-in failure for each API reason code
   - `not-found` and `error` boundaries for missing papers and API outages
 - Components:
-  - `Header` (server) + `UserNav` (client) — signed-in state rendered on the server, no loading flash
+  - `Header` (server) + `NavLinks` and `UserNav` (client) — signed-in state rendered on the server, no loading flash; `NavLinks` marks the current page
+  - `FeedControls` — `SortToggle` (Hot/New) and `CategoryChips`; `CategoryTag` links a category to the filtered feed; `icons.tsx` holds the inline SVG icons
   - `VoteButton` — up/down/clear with counts and net score; redirects to Google sign-in on 401
   - `SummarySection` — shows the summary, requests one, polls every 3 s while pending and stops after 2 minutes with a message instead of polling forever
   - `CommentSection` — threaded discussion built client-side; replies and deletes update in place without reloading; tombstones without remaining replies are hidden; indentation stops after 4 levels

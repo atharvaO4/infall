@@ -135,3 +135,4 @@ make down    # stop
 - **A summary request returns 503**: the event bus (LocalStack) is down; start it with `make up`. The paper is marked `failed`, so it can be retried.
 - **`uv` not found**: Install via `curl -LsSf https://astral.sh/uv/install.sh | sh`.
 - **Port conflicts**: Check for processes on 5432, 6379, 4566, 8000, 3000.
+- **`make build-web` fails fetching a font**: the build downloads Plus Jakarta Sans from Google Fonts once (ADR 0009) and needs network access. `make dev-web` offline falls back to the system font.

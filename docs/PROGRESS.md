@@ -1,5 +1,48 @@
 # Progress Log
 
+## 2027-01-01 — Phase 7.1: New look (dark teal theme)
+
+The owner chose a new visual direction after reviewing a clickable prototype with two
+palettes (violet-blue and deep teal); deep teal, cream and orange won. This step changes only
+the look; no behaviour or API changes.
+
+### What changed
+- **ADR 0009** supersedes ADR 0003's UI principles: dark teal ground, cream as the focus
+  colour, orange only for the reader's own state, Plus Jakarta Sans, subtle motion that stops
+  under `prefers-reduced-motion`. AGENTS.md rule 14 and CONVENTIONS updated to match.
+- **Tokens and theme:** `tokens.css` rewritten with semantic tokens (ground, surface, line,
+  ink, cream, teal, orange, status, widths, radius, motion). The Tailwind theme is replaced so
+  only these tokens exist; no raw colours remain in components.
+- **Font:** `next/font/google` in `app/layout.tsx`, self-hosted at build time, no new package.
+- **Layout:** header and footer up to 1120 px, reading column 760 px, soft fixed glow behind.
+- **Components:** new `NavLinks` (current-page state), `CategoryTag`, `icons.tsx` (inline SVG),
+  `SortToggle` and `CategoryChips` (split from `FeedControls`). Paper cards, vote pill
+  (orange when it is your vote), summary card, comments and composer, about, error, not-found
+  and sign-in error pages restyled. Feed gained a page heading (`h1`).
+
+### Files touched
+- `docs/adr/0009-visual-design-dark-teal.md` (new), `docs/adr/0003-web-stack.md` (status note),
+  `docs/adr/README.md`, `AGENTS.md`, `docs/CONVENTIONS.md`, `docs/ARCHITECTURE.md`,
+  `docs/RUNBOOK.md`, `docs/TODO.md`, `docs/PROGRESS.md`
+- `web/styles/tokens.css`, `web/styles/globals.css`, `web/tailwind.config.ts`,
+  `web/app/layout.tsx`, `web/app/feed/page.tsx`, `web/app/papers/[arxiv_id]/page.tsx`,
+  `web/app/about/page.tsx`, `web/app/error.tsx`, `web/app/not-found.tsx`,
+  `web/app/login/error/page.tsx`
+- `web/components/`: `Header`, `UserNav`, `PaperCard`, `VoteButton`, `FeedControls`,
+  `SummarySection`, `CommentSection` (changed); `NavLinks`, `CategoryTag`, `icons` (new)
+
+### Verification
+- Verified (ran): `make lint` — ruff, mypy, eslint, tsc all clean.
+- Verified (ran): `make test-unit` — shared 5, ingestion 6, api 72, processing 20 passed.
+- Verified (ran): `make build-web` — exit 0; font fetched at build.
+- Verified (computed): text contrast on the ground and surfaces — ink 13.7:1, ink-muted 8.2:1,
+  orange text 7.9:1, teal tags on their tint 7.6:1, error 7.9:1; lowest pair 6.0:1.
+- Verified (browser, local stack, throwaway test user deleted afterwards): feed signed out and
+  signed in, upvote turns the pill orange, paper page, failed-summary state, posting a comment
+  and a reply (thread indentation), phone width (375 px).
+- Not verified: reduced-motion behaviour in a real OS setting (the CSS rule is in place);
+  Safari and Firefox rendering; the summary "ready" and "pending" states with real data.
+
 ## 2026-12-28 — Phase 6: Product completion and fixes
 
 Started from `main` (= merged PR #1) plus the uncommitted work from
