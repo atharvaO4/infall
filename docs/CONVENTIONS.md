@@ -14,11 +14,14 @@ Extended rules for all agents and contributors. AGENTS.md contains the concise l
 ## Web (Next.js / TypeScript)
 
 - TypeScript strict mode. ESLint for linting.
-- All design tokens (colors, font, spacing, radius, max-width) in `web/styles/tokens.css` as CSS custom properties, consumed by Tailwind config.
-- System font stack, neutral grays, one accent color, light mode only.
-- No dark mode, transitions, icon packs, images, illustrations, or UI component libraries.
-- Semantic HTML (`header`, `nav`, `main`, `article`, `button`, `form`), visible focus states, labeled inputs.
-- One centered column (~720 px max), fluid width on mobile.
+- All design tokens (colors, font, spacing, radius, widths, motion) in `web/styles/tokens.css` as CSS custom properties. The Tailwind theme is replaced, not extended, so only these tokens exist as classes; never use raw colours or arbitrary values in components.
+- Dark theme (ADR 0009): deep teal ground, translucent cream surfaces, cream (`bg-cream text-cream-on`) for the main action on a screen and the selected filter, orange only for what belongs to the reader (their vote, progress, saved items), teal tint for category tags.
+- Text must meet WCAG AA (4.5:1) on the ground and on surfaces; `ink-faint` is for disabled text only.
+- Font: Plus Jakarta Sans via `next/font/google` (self-hosted at build time), system stack as fallback.
+- Motion: short `transition` on hover/focus and the `animate-rise` page fade-in only. `globals.css` turns all motion off under `prefers-reduced-motion`.
+- No icon packs, images, or UI component libraries. Icons are small inline SVGs in `web/components/icons.tsx`.
+- Semantic HTML (`header`, `nav`, `main`, `article`, `button`, `form`), visible focus states, labeled inputs, touch targets at least 40 px.
+- Reading content in one centered column (`max-w-content`, 760 px); header and footer up to `max-w-page` (1120 px); fluid on mobile.
 - Server rendering preferred; client JS only where required (vote buttons, polling).
 - No state-management library.
 

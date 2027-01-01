@@ -1,7 +1,7 @@
 # ADR 0003: Web Stack — Next.js, TypeScript, Tailwind
 
 ## Status
-Accepted
+Accepted. The "UI Principles" section is superseded by [ADR 0009](0009-visual-design-dark-teal.md); the stack decisions stand.
 
 ## Context
 We need a web frontend for the MVP. The design doc specifies Next.js + TypeScript + Tailwind CSS. The site is deliberately plain — the owner will restyle later.
