@@ -17,7 +17,7 @@ ADR 0003 made the MVP deliberately plain (system fonts, grays, light mode only, 
 - Text meets WCAG AA contrast (4.5:1) on the ground and on card surfaces.
 
 ### Type
-- **Plus Jakarta Sans** loaded with `next/font/google`. Next.js downloads the font at build time and serves it from our own origin, so pages make no request to Google and no npm package is added. The system font stack stays as the fallback.
+- **Plus Jakarta Sans** served from our own origin, so pages make no request to Google and no npm package is added. The system font stack stays as the fallback. *Amended 2027-01-01:* first loaded with `next/font/google`, which downloads it at build time; that crashed the Next 14 build in CI when Google returned font URLs without a file extension. The variable Latin file (weights 400–700) and its SIL Open Font License are now committed in `web/app/fonts/` and loaded with `next/font/local`, so builds need no network.
 - A build therefore needs network access to fetch the font once (CI has it).
 
 ### Motion

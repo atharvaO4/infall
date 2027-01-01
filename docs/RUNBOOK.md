@@ -152,4 +152,4 @@ make down    # stop
 - **The reader shows "The PDF could not be loaded from arXiv"**: the API could not reach arXiv or the paper has an old-style id. Try `curl -I http://localhost:8000/papers/<id>/pdf`.
 - **The assistant says it is not set up**: `LLM_API_KEY` and `LLM_MODEL` are empty in `.env` for the API.
 - **`make build-web` fails with `Cannot find module` or `e[o] is not a function`**: a dev server was writing the same `web/.next` folder. Stop `make dev-web`, delete `web/.next`, build again.
-- **`make build-web` fails fetching a font**: the build downloads Plus Jakarta Sans from Google Fonts once (ADR 0009) and needs network access. `make dev-web` offline falls back to the system font.
+- **Brand font**: Plus Jakarta Sans is committed in `web/app/fonts/` and loaded with `next/font/local`, so builds work offline. (Fetching it from Google Fonts at build time crashed Next 14 in CI.)

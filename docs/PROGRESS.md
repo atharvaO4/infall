@@ -1,5 +1,16 @@
 # Progress Log
 
+## 2027-01-01 — Fix: CI web build crashed loading the brand font
+
+- **Problem:** GitHub Actions `Build web application` failed in `next/font` with
+  `TypeError: Cannot read properties of null (reading '1')`. Next 14's Google font loader
+  expects font URLs ending in `.woff2`; Google returned URLs without an extension to the CI
+  runner, so the loader crashed. Local builds happened to get the old URL format.
+- **Fix:** the variable Latin Plus Jakarta Sans file (27 KB, weights 400–700) and its SIL Open
+  Font License are committed in `web/app/fonts/` and loaded with `next/font/local`. Builds no
+  longer need the network. ADR 0009, CONVENTIONS and RUNBOOK updated.
+- Verified (ran): see the commit's checks below.
+
 ## 2027-01-01 — Phase 7.2–7.5: Reader, notes, streaks and the reading assistant
 
 The owner asked for an in-site PDF reader with clean scrolling, bookmarks, highlights, notes

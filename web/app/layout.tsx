@@ -1,12 +1,14 @@
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans } from "next/font/google";
+import localFont from "next/font/local";
 import { GelAgent } from "@/components/GelAgent";
 import "@/styles/globals.css";
 
-// Downloaded at build time and served from our own origin (ADR 0009).
-const brandFont = Plus_Jakarta_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+// Plus Jakarta Sans (SIL Open Font License, see app/fonts/OFL.txt), one variable file
+// for weights 400-700, Latin subset. Committed to the repo so builds never depend on
+// Google Fonts being reachable (ADR 0009).
+const brandFont = localFont({
+  src: "./fonts/PlusJakartaSans-latin.woff2",
+  weight: "400 700",
   display: "swap",
   variable: "--font-brand",
 });
