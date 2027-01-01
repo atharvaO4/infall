@@ -107,6 +107,20 @@ Sign-in uses Google OAuth (ADR 0006). Without credentials the site still works r
   docker exec infall-postgres psql -U infall -d infall -c "select * from llm_usage order by day desc limit 7;"
   ```
 - When the cap is reached, new summaries are marked `failed` and readers can retry the next day.
+- The reading assistant draws from the same cap. Each user may also ask at most
+  `ASSISTANT_RATE_LIMIT` (default 20) questions per 10 minutes.
+
+## Reader, notes and streaks
+
+- Open any paper and choose **Read the paper** (or **Read PDF** on a feed card): `/papers/<id>/read`.
+- The API fetches PDFs from arXiv (`GET /papers/<id>/pdf`), so the API needs outbound internet access.
+- `npm run dev` and `npm run build` first copy the PDF.js worker to `web/public/pdfjs/`
+  (git-ignored). If the reader says the PDF could not be loaded and the console mentions the
+  worker, run `cd web && node scripts/copy-pdf-worker.mjs`.
+- Check a reader's streak data:
+  ```bash
+  docker exec infall-postgres psql -U infall -d infall -c "select * from reading_days order by day desc limit 14;"
+  ```
 
 ## Database
 
@@ -135,4 +149,7 @@ make down    # stop
 - **A summary request returns 503**: the event bus (LocalStack) is down; start it with `make up`. The paper is marked `failed`, so it can be retried.
 - **`uv` not found**: Install via `curl -LsSf https://astral.sh/uv/install.sh | sh`.
 - **Port conflicts**: Check for processes on 5432, 6379, 4566, 8000, 3000.
+- **The reader shows "The PDF could not be loaded from arXiv"**: the API could not reach arXiv or the paper has an old-style id. Try `curl -I http://localhost:8000/papers/<id>/pdf`.
+- **The assistant says it is not set up**: `LLM_API_KEY` and `LLM_MODEL` are empty in `.env` for the API.
+- **`make build-web` fails with `Cannot find module` or `e[o] is not a function`**: a dev server was writing the same `web/.next` folder. Stop `make dev-web`, delete `web/.next`, build again.
 - **`make build-web` fails fetching a font**: the build downloads Plus Jakarta Sans from Google Fonts once (ADR 0009) and needs network access. `make dev-web` offline falls back to the system font.

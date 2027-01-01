@@ -1,5 +1,56 @@
 # Progress Log
 
+## 2027-01-01 — Phase 7.2–7.5: Reader, notes, streaks and the reading assistant
+
+The owner asked for an in-site PDF reader with clean scrolling, bookmarks, highlights, notes
+and screenshot crops, reading streaks that count time and progress, and a draggable "gel"
+assistant. Also: a darker, near-black ground (done in the previous commit). Decisions are in
+**ADR 0010**.
+
+### What changed
+- **Shared LLM adapter:** moved to `packages/shared-python/src/shared_python/llm.py` with a new
+  `chat()` call; processing re-exports it (ADR 0002 amended).
+- **Database:** two migrations — `annotations`; `reading_progress`, `reading_days` and reading
+  goals on `users`.
+- **API:** `GET /papers/{id}/pdf` (arXiv proxy with host, type, size and magic-byte checks),
+  annotations CRUD and screenshot image, reading heartbeat / progress / streak / stats /
+  goals, and `POST /assistant/chat` (per-user Redis limit + shared daily cap).
+- **Web:**
+  - `/papers/[id]/read`: PDF.js pages drawn lazily, selectable text, highlights in three
+    colours, bookmarks, screenshot crops, notes drawer, progress rail, resume at the last page,
+    active-time heartbeat.
+  - `/stats`: streaks, today's goal, 16-week calendar, totals, continue reading, goal form.
+  - Streak badge and Stats link in the header; "Read" links on cards and paper pages.
+  - `GelAgent` on every page: draggable, snaps to a side, wobbles, chats about the open
+    paper, accepts a selected passage from the reader.
+  - Site pages moved into the `(site)` route group (URLs unchanged); the reader has its own
+    full-width layout.
+- **Dependency:** `pdfjs-dist` (web). Its worker is copied into `web/public/pdfjs/` before
+  `dev`/`build` because bundling it breaks the production minifier.
+
+### Verification
+- Verified (ran): `make lint` — ruff, mypy, eslint, tsc clean.
+- Verified (ran): `make test-unit` — shared 12, ingestion 6, api 137, processing 20 passed.
+  New: `test_reader.py` (13, httpx MockTransport, no network), `test_annotations.py` (20),
+  `test_reading.py` (19), `test_assistant.py` (13, adapter mocked), shared `test_llm.py` (6).
+- Verified (ran): `make test-integration` — 12 passed, including new annotation lifecycle and
+  privacy, heartbeat/streak upserts and the daily-cap reservation against real Postgres/Redis.
+- Verified (ran): migrations upgrade → downgrade -2 → upgrade.
+- Verified (ran): `npm run build` — exit 0; reader route 9.97 kB first load (PDF.js loads on
+  demand).
+- Verified (curl, local API): PDF proxy returned a real 1 MB arXiv PDF in 0.7 s; a bad id got
+  404; stats without login got 401; a real assistant answer came back from the configured LLM.
+- Verified (browser, local stack, throwaway `it-` user, deleted afterwards): the reader renders
+  and resumes at the last page; text selection lines up with the printed text; orange highlight
+  saved and drawn; screenshot crop saved and its image loads; notes drawer tabs; gel moves
+  aside from the drawer; "Ask InFall" sends the passage and the answer appears; stats page;
+  mobile 375 px reader and feed.
+- Fixed during the check: progress rail had no height; progress was measured against the
+  loading placeholder (showed 56%); question box did not take focus; stray scrollbar on the
+  calendar; the model's Markdown asterisks (now asked for plain text and stripped).
+- Written but not verified: behaviour with very large PDFs (near the 40 MB cap), Safari and
+  Firefox, and keepalive heartbeats sent while a tab closes.
+
 ## 2027-01-01 — Phase 7.1: New look (dark teal theme)
 
 The owner chose a new visual direction after reviewing a clickable prototype with two
