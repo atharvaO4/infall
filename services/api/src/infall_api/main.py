@@ -11,7 +11,17 @@ from fastapi.middleware.cors import CORSMiddleware
 from infall_api.auth import CSRF_HEADER_NAME, AuthenticatedUser, get_current_user
 from infall_api.database import engine
 from infall_api.redis_client import close_redis
-from infall_api.routes import auth, comments, papers, summarize, votes
+from infall_api.routes import (
+    annotations,
+    assistant,
+    auth,
+    comments,
+    papers,
+    reader,
+    reading,
+    summarize,
+    votes,
+)
 from infall_api.schemas import CurrentUserResponse
 
 
@@ -43,6 +53,10 @@ app.include_router(auth.router)
 app.include_router(votes.router)
 app.include_router(comments.router)
 app.include_router(summarize.router)
+app.include_router(reader.router)
+app.include_router(annotations.router)
+app.include_router(reading.router)
+app.include_router(assistant.router)
 
 
 @app.get("/me", response_model=CurrentUserResponse)
