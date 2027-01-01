@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import { loadPdfjs } from "@/lib/pdf";
+import { enableTextSelection } from "@/lib/textSelection";
 import type { AnnotationItem, HighlightColor, PageRect } from "@/lib/types";
 
 const MARK_CLASS: Record<HighlightColor, string> = {
@@ -66,6 +67,7 @@ export function PdfPage({ doc, pageNumber, width, aspect, highlights, cropMode, 
 
     let cancelled = false;
     let renderTask: RenderTask | null = null;
+    let disableSelection: (() => void) | null = null;
 
     (async () => {
       try {
@@ -99,6 +101,7 @@ export function PdfPage({ doc, pageNumber, width, aspect, highlights, cropMode, 
           container: textLayer,
           viewport,
         }).render();
+        if (!cancelled) disableSelection = enableTextSelection(textLayer);
       } catch (err) {
         const name = err instanceof Error ? err.name : "";
         if (!cancelled && name !== "RenderingCancelledException") setFailed(true);
@@ -108,6 +111,7 @@ export function PdfPage({ doc, pageNumber, width, aspect, highlights, cropMode, 
     return () => {
       cancelled = true;
       renderTask?.cancel();
+      disableSelection?.();
     };
   }, [near, doc, pageNumber, width]);
 
