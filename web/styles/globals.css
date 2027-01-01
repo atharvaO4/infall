@@ -98,6 +98,23 @@
   transform-origin: 0% 0%;
 }
 
+.textLayer > :not(.markedContent),
+.textLayer .markedContent span:not(.markedContent) {
+  z-index: 1;
+}
+
+/*
+ * PDF.js sizes every text box from a one-time measurement of a hidden 1px "X" it
+ * adds to <body>. Safari at a page zoom below 100% measures that as 0, so every
+ * box gets font-size 0 and text cannot be selected. Measuring at 10px instead
+ * makes PDF.js use its minimum-font-size path (draw larger, scale back down),
+ * which gives the same geometry in every browser and at every zoom.
+ * Matches PDF.js 4.10 to 6.x (`TextLayer.#ensureMinFontSizeComputed`).
+ */
+body > div[style*="font-size: 1px"][style*="opacity: 0"]:not([class]):not([id]) {
+  font-size: 10px !important;
+}
+
 .textLayer span.markedContent {
   top: 0;
   height: 0;
@@ -114,6 +131,12 @@
   z-index: 0;
   cursor: default;
   user-select: none;
+}
+
+/* While selecting, the end-of-content box covers the page so drags over gaps
+   between words keep extending the selection (see lib/textSelection.ts). */
+.textLayer.selecting .endOfContent {
+  top: 0;
 }
 
 /* The assistant's gel blob: a slow wobble, faster while text is selected. */
